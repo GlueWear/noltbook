@@ -488,6 +488,12 @@
 ::  ship-to-ship remote pokes
 +$  remote
   $%  [%remote-invite note-id=@ta name=@t type=note-type creator=@p users=(set @p) visibility=note-visibility writable=?]
+      ::  MEMBER SYNC. host -> member: you are a member of this note we host but hold no
+      ::  subscription to it; subscribe again. Older members do not know it and nack it.
+      [%remote-note-wake note-id=@ta]
+      ::  host -> member, as the one fact on a member's /member-check watch: each note
+      ::  of ours the member belongs to, and whether it holds a subscription right now
+      [%remote-member-status notes=(list [note-id=@ta subscribed=?])]
       [%remote-message note-id=@ta msg=message directed-kind=(unit attention-kind) via=(unit via-app)]
       ::  host -> original sender. A %poke-ack is Gall delivery, not application
       ::  acceptance: a rejected %remote-message still acks positively. These two

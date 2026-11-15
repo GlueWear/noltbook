@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="nb-build" content="fufaerlfki">
+<meta name="nb-build" content="37rllm7c3m">
 <title>NOLTBOOK</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20355.9%20355.9%22%20width=%22355.9%22%20height=%22355.9%22%3E%3Cg%20fill=%22%23ffffff%22%20transform=%22translate(-10.9901536%2036.4439936)%20scale(1.06235712)%22%3E%3Cpolygon%20points=%2266%20159.5%2066%2021.2%20204.3%2021.2%20204.3%2080.8%20204.3%20112.5%20204.3%20159.5%20160.7%20159.5%20160.7%20180.7%20225.5%20180.7%20225.5%20112.5%20225.5%2080.8%20225.5%200%2044.8%200%2044.8%20180.7%20121%20180.7%20121%20159.5%2066%20159.5%22/%3E%3Cpolygon%20points=%22234.7%2085.7%20234.7%20106.9%20289.8%20106.9%20289.8%20245.3%20151.4%20245.3%20151.4%20186.8%20151.4%20180.7%20151.4%20159.5%20151.4%20155.1%20151.4%20106.9%20195%20106.9%20195%2085.7%20130.2%2085.7%20130.2%20151.8%20130.2%20159.5%20130.2%20180.7%20130.2%20183.5%20130.2%20266.4%20310.9%20266.4%20310.9%2085.7%20234.7%2085.7%22/%3E%3C/g%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -636,6 +636,44 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
 .embedded-app-body{min-height:0;flex:1;display:flex}
 .embedded-app-body .plugin-frame-host{flex:1;border:0;min-height:0}
 .embedded-app-body .plugin-frame-host iframe{height:100%!important}
+/* ===== STAGE VIEW: one running surface fills the window between the stage bar on top and,
+   in a call, the call controls along the bottom. Everything else stays where it is beneath.
+   --stage-top/--stage-bottom/--stage-right are measured by stageLayout(). ===== */
+.stage-bar{position:fixed;top:0;left:0;right:0;z-index:10010;display:flex;align-items:center;gap:.5rem;
+  padding:calc(.3rem + env(safe-area-inset-top,0px)) .6rem .3rem;background:var(--bg);border-bottom:1px solid var(--border);
+  font-family:var(--font);min-height:38px;box-sizing:border-box}
+.stage-bar[hidden],.stage-layer[hidden]{display:none}
+.stage-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.82rem}
+.stage-hint{flex:2;min-width:0;color:var(--text-dim);font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-btn{font-family:var(--font);font-size:.68rem;min-width:30px;padding:.28rem .58rem;border:1px solid var(--border2);background:transparent;color:var(--text-dim);cursor:pointer}
+.stage-btn:hover,.stage-btn.on{border-color:var(--amber);color:var(--amber)}
+.stage-btn[hidden]{display:none}
+.stage-layer{position:fixed;top:var(--stage-top,38px);left:0;right:var(--stage-right,0px);bottom:var(--stage-bottom,0px);
+  z-index:1185;background:var(--bg);display:flex}
+.stage-surface{flex:1;display:flex;min-width:0;min-height:0}
+.stage-surface>iframe{flex:1;width:100%!important;height:100%!important;border:0}
+.stage-placeholder{display:flex;align-items:center;justify-content:center;gap:.75rem;min-height:120px;width:100%;
+  color:var(--text-dim);font-size:.8rem;border:1px dashed var(--border2)}
+.stage-placeholder button,.stage-open-btn{font-family:var(--font);font-size:.68rem;padding:.2rem .5rem;border:1px solid var(--border2);background:transparent;color:var(--text-dim);cursor:pointer}
+.stage-placeholder button:hover,.stage-open-btn:hover{border-color:var(--amber);color:var(--amber)}
+.stage-open-btn{margin-left:.5rem}
+/* the app window from the app list, made full size */
+.embedded-app-overlay.staged{inset:var(--stage-top,38px) var(--stage-right,0px) var(--stage-bottom,0px) 0;padding:0;background:var(--bg);z-index:1185}
+.embedded-app-overlay.staged .embedded-app-shell{width:100%;height:100%;border:0;box-shadow:none}
+.embedded-app-overlay.staged .embedded-app-head{display:none}
+/* the call view, full size (what fullscreen used to be), below the stage bar */
+html.stage-on .call-rail.rail-fs-fallback{top:var(--stage-top,38px);height:auto;bottom:0}
+/* in a call: its controls along the bottom of the stage */
+html.stage-callbar #callControls{position:fixed;left:0;right:var(--stage-right,0px);bottom:0;z-index:1197;
+  background:var(--bg);border-top:1px solid var(--border);padding:.45rem .75rem calc(.45rem + env(safe-area-inset-bottom,0px))}
+/* videos, when shown during the stage: a column over its right side */
+html.stage-tiles #callMedia{position:fixed;top:calc(var(--stage-top,38px) + .5rem);right:calc(var(--stage-right,0px) + .5rem);
+  width:min(220px,30vw);max-height:calc(100vh - var(--stage-top,38px) - var(--stage-bottom,0px) - 1rem);overflow-y:auto;z-index:1195;gap:.4rem}
+html.stage-tiles #callMedia .media-tile{width:100%!important;margin-top:0;opacity:1}
+html.stage-tiles #callThumbStrip{flex-direction:column;overflow:visible}
+/* the note's chat beside the stage */
+html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:var(--stage-bottom,0px);
+  width:var(--stage-chat-w,420px)!important;min-width:0!important;flex:none!important;z-index:1196;background:var(--bg);border-left:1px solid var(--border)}
 .inline-app-header{display:flex;align-items:center;gap:.5rem;padding:.35rem .65rem;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--text-dim)}
 .inline-app-icon{font-size:.9rem}
 .inline-app-name{color:var(--text)}
@@ -869,6 +907,7 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
 .call-admin-menu .cadm-section{margin-top:.7rem;padding-top:.4rem;border-top:1px solid #333;color:var(--text-dim);font-size:.65rem;letter-spacing:.05em}
 .call-admin-menu .cadm-section+.cadm-row{border-top:0}
 #callAdminBtn[hidden]{display:none}
+#stageVideosBtn[hidden]{display:none}
 .media-tile-role{position:absolute;left:0;top:0;z-index:3;font-size:.6rem;letter-spacing:.05em;padding:.15rem .35rem;background:rgba(0,0,0,.8);color:#ffaa00;pointer-events:none}
 .media-tile-role[hidden]{display:none}
 .call-device-menu .call-noise{display:flex;align-items:center;gap:.5rem}
@@ -1273,6 +1312,7 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
           <button class="call-ctrl-btn mute" id="muteBtn" onclick="toggleMute()">MIC</button>
           <button class="call-ctrl-btn video" id="videoBtn" onclick="toggleVideo()">CAM</button>
           <button class="call-ctrl-btn screen" id="screenBtn" onclick="toggleScreen()">SCREEN</button>
+          <button class="call-ctrl-btn offer" id="stageVideosBtn" type="button" onclick="stageToggleTiles()" aria-pressed="false" title="Show videos" hidden>VIDEOS</button>
         </div>
         <div class="call-ctrl-row">
           <button class="call-ctrl-btn offer" id="callAdminBtn" type="button" onclick="toggleCallAdmin()" aria-label="Call admin" title="Call admin" aria-expanded="false" aria-controls="callAdminMenu" hidden>ADMIN</button>
@@ -1325,11 +1365,20 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
   <div class="embedded-app-shell" role="dialog" aria-modal="true" aria-labelledby="embeddedAppTitle">
     <div class="embedded-app-head">
       <span class="embedded-app-title" id="embeddedAppTitle"></span>
+      <button class="embedded-app-btn" id="embeddedAppStage" title="Fill the window (Stage)">STAGE</button>
       <button class="embedded-app-btn" id="embeddedAppOpenNew">OPEN NEW</button>
       <button class="embedded-app-btn" id="embeddedAppClose" title="Close" aria-label="Close">&#10005;</button>
     </div>
     <div class="embedded-app-body" id="embeddedAppBody"></div>
   </div>
+</div>
+<div class="stage-layer" id="stageLayer" hidden><div class="stage-surface" id="stageSurface"></div></div>
+<div class="stage-bar" id="stageBar" role="toolbar" aria-label="Stage" hidden>
+  <span class="stage-title" id="stageTitle"></span>
+  <span class="stage-hint" id="stageHint" hidden></span>
+  <button class="stage-btn" id="stageChatBtn" type="button" hidden aria-pressed="false">CHAT</button>
+  <button class="stage-btn" id="stageMinBtn" type="button" title="Minimize (Ctrl+Shift+G)" aria-label="Minimize">&#9601;</button>
+  <button class="stage-btn" id="stageCloseBtn" type="button" title="Close" aria-label="Close" hidden>&#10005;</button>
 </div>
 <div class="modal-overlay" id="tabQuietModal" style="z-index:10050">
   <div class="modal">
@@ -2912,7 +2961,7 @@ function handleUpdate(upd){
   if(upd['note-list']){console.log('[note-list]',JSON.stringify(upd['note-list']));mergeNoteListSnapshot(upd['note-list']);rebuildDurableNotifications();updateLogoBadge();scheduleNoteList()}
   else if(upd['note-created']){const n=upd['note-created'];console.log('[note-created]',JSON.stringify(n));const _dmT=state.pendingDmTransition;const _dmHit=!!(_dmT&&_dmT.phase==='waiting-created'&&_dmT.to===n.id);if((state.pendingRedirect&&state.pendingRedirect.to===n.id)||_dmHit){state.notes[n.id]=n;if(!n.localImport)hydrateDmNoteProfile(n);state.pendingRedirect=null;if(_dmHit)dmTransitionClear(_dmT);if(state.currentNoteId===n.id)scheduleRender(n.id);scheduleNoteList();return;}const wasPendingJoin=!!state.pendingJoins[n.id];const wasAcceptedFork=state.acceptingForkRoots.has(n.id);if(wasAcceptedFork)state.acceptingForkRoots.delete(n.id);delete state.pendingJoins[n.id];delete state.removedFromNotes[n.id];state.notes[n.id]=n;if(!n.localImport)hydrateDmNoteProfile(n);if(n.parent&&state.notes[n.parent]){console.log('[child] adding',n.id,'to parent',n.parent,'children:',state.notes[n.parent].children);if(!state.notes[n.parent].children)state.notes[n.parent].children=[];if(!state.notes[n.parent].children.includes(n.id))state.notes[n.parent].children.push(n.id)}if(state.pendingWalletMsg&&n.type==='dm'){const pw=state.pendingWalletMsg;if(n.users&&n.users.length===2&&n.users.includes(pw.ship)){api.poke('noltbook','noltbook-action',{action:'send-message',data:{noteId:n.id,text:pw.text}});state.pendingWalletMsg=null}}if(n.creator==='~'+api.ship){if(n.parent)state.expandedNotes.add(n.parent);openNote(n.id)}else if(wasAcceptedFork){if(state.palsView)switchView('notes');openNote(n.id)}else if(wasPendingJoin){document.querySelectorAll('.profile-flow-modal').forEach(el=>el.remove());state.viewingProfileShip=null;if(state.palsView)switchView('notes');if(n.visibility==='public'){openNote(n.id)}else{state.notifications.add(n.id)}}else if(state.pendingGossipFetch&&state.pendingGossipFetch.nid===n.id){clearTimeout(state.pendingGossipFetch.timer);state.pendingGossipFetch=null;if(state.palsView)switchView('notes');openNote(n.id)}else{if(state.palsView)switchView('notes');state.notifications.add(n.id)}scheduleNoteList()}
   else if(upd['note-renamed']){const{id,name}=upd['note-renamed'];if(state.notes[id]){state.notes[id].name=name;renderNoteList()}if(state.currentNoteId===id)document.getElementById('chatNoteName').textContent=state.notes[id]?noteDisplayName(state.notes[id]):name}
-  else if(upd['note-deleted']){const{id}=upd['note-deleted'];clearPendingSendsForNote(id);const old=state.notes[id];if(old&&old.parent&&state.notes[old.parent]){const p=state.notes[old.parent];p.children=(p.children||[]).filter(c=>c!==id)}delete state.notes[id];state.expandedNotes.delete(id);state.manualExpanded.delete(id);delete state.noteAdmins[id];delete state.noteMuted[id];delete state.notePins[id];delete state.noteActive[id];delete state.messages[id];delete state.activeCalls[id];if(sfu.fail&&sfu.fail.noteId===id)sfuClearFail('note-deleted');delete state.mentions[id];delete state.attention[id];state.notifications.delete(id);state.notificationAcks.delete(notifAckKey('removed-status',id));state.notificationAcks.delete(notifAckKey('host-deleted-status',id));delete state.noteActivity[id];delete state.noteUnreadActivity[id];delete state.noteRead[id];for(const _e in state.artifactRefs){if(state.artifactRefs[_e].noteId===id)delete state.artifactRefs[_e]}(function(){
+  else if(upd['note-deleted']){const{id}=upd['note-deleted'];clearPendingSendsForNote(id);const old=state.notes[id];if(old&&old.parent&&state.notes[old.parent]){const p=state.notes[old.parent];p.children=(p.children||[]).filter(c=>c!==id)}delete state.notes[id];state.expandedNotes.delete(id);state.manualExpanded.delete(id);delete state.noteAdmins[id];delete state.noteMuted[id];delete state.notePins[id];delete state.noteActive[id];delete state.messages[id];delete state.activeCalls[id];if(sfu.fail&&sfu.fail.noteId===id)sfuClearFail('note-deleted');delete state.mentions[id];delete state.attention[id];state.notifications.delete(id);state.notificationAcks.delete(notifAckKey('removed-status',id));state.notificationAcks.delete(notifAckKey('host-deleted-status',id));delete state.noteActivity[id];delete state.noteUnreadActivity[id];delete state.noteRead[id];for(const _e in state.artifactRefs){if(state.artifactRefs[_e].noteId===id)delete state.artifactRefs[_e]}for(const _a in state.artifacts){if(state.artifacts[_a].noteId===id){destroyPluginArtifactFrames(_a);delete state.artifacts[_a]}}(function(){
     const t=state.pendingDmTransition;
     if(t&&t.from===id&&t.phase==='waiting-delete'){
       if(state.currentNoteId!==id){dmTransitionClear(t);return}   // user moved on; don't hijack
@@ -3317,6 +3366,8 @@ function dmTransitionClaims(id){
 async function openNote(id,opts){
   /* each open serves the capped tail again, so the control must come back with it */
   delete _historyAsked[arguments[0]];
+  // leaving the note a staged artifact belongs to puts it back first: its place goes next
+  if(_stage&&_stage.noteId&&_stage.noteId!==id&&(_stage.kind==='frame'||_stage.kind==='legacy'))stageLeave();
   // Manual or unrelated navigation cancels a pending DM transition. Covers every route
   // into openNote, not just sidebar clicks. Our own internal hop is authorised one-shot.
   if(state.pendingDmTransition&&!dmTransitionClaims(id))dmTransitionClear();
@@ -5004,12 +5055,14 @@ function renderPinSurface(noteId){
     const desc=pluginArtifactDescriptor(art);
     if(desc){
       const hostId='plugin-artifact-host-'+art.id+'-pin';
-      el.innerHTML=head+`<div class="pin-surface-body pin-surface-app"><div class="plugin-frame-host" id="${hostId}"></div></div>`;
+      el.innerHTML=head.replace('</span>','</span>'+stageBtnHtml('frame',hostId))+`<div class="pin-surface-body pin-surface-app"><div class="plugin-frame-host" id="${hostId}"></div></div>`;
       observePluginHost(hostId,{mode:'note-artifact',desk:desc.app.desk,publisher:desc.app.publisher||null,noteId:art.noteId,artifactId:art.id,persistent:true,height:420});
     }else if(legacyAppPackage(meta)){
       const iframeId='app-iframe-'+art.id+'-pin';
-      el.innerHTML=head+`<div class="pin-surface-body pin-surface-app"><iframe id="${iframeId}" src="/apps/noltbook/pkg/${encodeURIComponent(meta.packageId)}" sandbox="allow-scripts" scrolling="no" style="width:100%;height:40vh;border:none;background:#181818"></iframe></div>`;
-      initHostBridge(iframeId,art.id,meta);
+      const onStage=stageHoldsLegacy(iframeId);
+      el.innerHTML=head.replace('</span>','</span>'+stageBtnHtml('legacy',iframeId,art.id))+`<div class="pin-surface-body pin-surface-app">`
+        +(onStage?stagePlaceholderHtml(iframeId+'-stageph'):`<iframe id="${iframeId}" src="/apps/noltbook/pkg/${encodeURIComponent(meta.packageId)}" sandbox="allow-scripts" scrolling="no" style="width:100%;height:40vh;border:none;background:#181818"></iframe>`)+`</div>`;
+      if(!onStage)initHostBridge(iframeId,art.id,meta);
     }else{
       el.innerHTML=head+'<div class="pin-surface-body"><div class="plugin-frame-fallback">App artifact unavailable</div></div>';
     }
@@ -5084,13 +5137,16 @@ function renderArtifactCard(el,art,depth,isThreadAnchor){
     }else{
       if(desc){
         const hostId='plugin-artifact-host-'+art.id+idSuf;
-        wrap.innerHTML=`<div class="msg-header" style="padding-left:0"><span class="msg-author" style="color:${authorColor}">${escHtml(displayName(art.creator))}</span><span class="msg-time">${timeStr}</span>${actions}</div><div class="plugin-frame-host" id="${hostId}"></div>`;
+        wrap.innerHTML=`<div class="msg-header" style="padding-left:0"><span class="msg-author" style="color:${authorColor}">${escHtml(displayName(art.creator))}</span><span class="msg-time">${timeStr}</span>${actions}${stageBtnHtml('frame',hostId)}</div><div class="plugin-frame-host" id="${hostId}"></div>`;
         wrap.style.cssText='display:block;padding:0 1rem;margin-top:.6rem';el.appendChild(wrap);
         observePluginHost(hostId,{mode:'note-artifact',desk:desc.app.desk,publisher:desc.app.publisher||null,noteId:art.noteId,artifactId:art.id,persistent:false,height:320});
       }else if(legacyAppPackage(meta)){
         const iframeId='app-iframe-'+art.id+idSuf;
-        wrap.innerHTML=`<div class="msg-header" style="padding-left:0"><span class="msg-author" style="color:${authorColor}">${escHtml(displayName(art.creator))}</span><span class="msg-time">${timeStr}</span>${actions}</div><iframe id="${iframeId}" src="/apps/noltbook/pkg/${encodeURIComponent(meta.packageId)}" sandbox="allow-scripts" scrolling="no" style="width:100%;height:760px;border:none;background:#181818;overflow:hidden"></iframe>`;
-        wrap.style.cssText='display:block;padding:0 1rem;margin-top:.6rem';el.appendChild(wrap);initHostBridge(iframeId,art.id,meta);
+        // on the stage: its frame lives there, so this rebuild only marks the place
+        const onStage=stageHoldsLegacy(iframeId);
+        wrap.innerHTML=`<div class="msg-header" style="padding-left:0"><span class="msg-author" style="color:${authorColor}">${escHtml(displayName(art.creator))}</span><span class="msg-time">${timeStr}</span>${actions}${stageBtnHtml('legacy',iframeId,art.id)}</div>`
+          +(onStage?stagePlaceholderHtml(iframeId+'-stageph'):`<iframe id="${iframeId}" src="/apps/noltbook/pkg/${encodeURIComponent(meta.packageId)}" sandbox="allow-scripts" scrolling="no" style="width:100%;height:760px;border:none;background:#181818;overflow:hidden"></iframe>`);
+        wrap.style.cssText='display:block;padding:0 1rem;margin-top:.6rem';el.appendChild(wrap);if(!onStage)initHostBridge(iframeId,art.id,meta);
       }else{
         wrap.innerHTML=`<div class="msg-header" style="padding-left:0"><span class="msg-author" style="color:${authorColor}">${escHtml(displayName(art.creator))}</span><span class="msg-time">${timeStr}</span>${actions}</div><div class="plugin-frame-fallback">App artifact unavailable</div>`;
         wrap.style.cssText='display:block;padding:0 1rem;margin-top:.6rem';el.appendChild(wrap);
@@ -9591,6 +9647,7 @@ function notifyPluginArtifactUpdated(art){
 }
 function destroyPluginFrame(frameId,keepHost){
   const rec=pluginFrames.get(frameId);if(!rec)return;
+  if(rec.staged&&!_stageReleasing)return;   // on the stage: only the stage ends it
   if(rec.unloadTimer)clearTimeout(rec.unloadTimer);
   if(rec.readyTimer)clearTimeout(rec.readyTimer);
   if(rec.publishTimeout)clearTimeout(rec.publishTimeout);
@@ -9603,6 +9660,9 @@ function destroyPluginFrame(frameId,keepHost){
 }
 function unregisterPluginHost(hostId){
   const host=document.getElementById(hostId);if(host&&pluginFrameObserver)pluginFrameObserver.unobserve(host);
+  // a chat or pin re-render drops the host of a frame that is on the stage: keep the frame
+  // and its spec, so the rebuilt host shows "On stage" and gets the frame back later
+  if(stageHoldsHost(hostId)&&!_stageReleasing)return;
   for(const [id,rec] of pluginFrames){if(rec.hostId===hostId)destroyPluginFrame(id,false)}
   pluginHosts.delete(hostId);
 }
@@ -9612,16 +9672,218 @@ function destroyPluginFramesWithin(root){
   ids.forEach(unregisterPluginHost);
 }
 function destroyPluginArtifactFrames(artifactId){
+  // the artifact itself is going: if it is on the stage, the stage ends with it
+  if(_stage&&_stage.rec&&_stage.rec.spec&&_stage.rec.spec.artifactId===artifactId)stageLeave({destroy:true});
+  if(_stage&&_stage.kind==='legacy'&&_stage.artId===artifactId)stageLeave({destroy:true});
   const ids=[];for(const [hostId,spec] of pluginHosts)if(spec.artifactId===artifactId)ids.push(hostId);
   ids.forEach(unregisterPluginHost);
 }
+// ===== STAGE VIEW =====
+// One running surface at a time takes nearly the whole window, between the stage bar on
+// top and, in a call, the call controls along the bottom. The rest of Noltbook stays where
+// it is underneath, untouched. Stage is the full-size form of something that already runs:
+//   frame  -- an interactive artifact's live frame, in the chat or the pinned surface. The
+//             frame itself moves onto the stage (Element.moveBefore keeps it running; a
+//             browser without it reloads it once) and its place shows "On stage". The chat
+//             keeps rebuilding underneath without touching it.
+//   legacy -- the same, for an old /apps/noltbook/pkg/ artifact frame.
+//   app    -- the app window from the app list, made full size.
+//   call   -- the call view, full size (what "fullscreen" used to do).
+// Minimizing puts it back where it came from. Stage changes layout only: no frame gains a
+// permission, and the stage reloads nothing on purpose.
+// var, not let: frame teardown above reads these, and must never meet them uninitialised
+var _stage=null;            // {kind,title,noteId,rec?,iframe?,iframeId?,artId?,height?}
+var _stageReleasing=false;  // true while the stage hands a frame back or ends it
+var _stageHinted=false;
+var _stageTiles=false;      // videos shown over the stage (hidden by default)
+var _stageChat=false;       // the note's chat beside the stage
+function stageHoldsHost(hostId){return !!(_stage&&_stage.rec&&_stage.rec.hostId===hostId)}
+function stageHoldsLegacy(iframeId){return !!(_stage&&_stage.kind==='legacy'&&_stage.iframeId===iframeId)}
+function stagePlaceholderHtml(id){
+  return `<div class="stage-placeholder"${id?` id="${escAttr(id)}"`:''}><span>On stage</span><button type="button" onclick="stageLeave()">BRING BACK</button></div>`;
+}
+function stageBtnHtml(kind,id,artId){
+  const call=kind==='legacy'?`stageLegacy('${escAttr(id)}','${escAttr(artId||'')}')`:`stageFrame('${escAttr(id)}')`;
+  return `<button class="stage-open-btn" type="button" title="Fill the window (Stage)" onclick="${call}">STAGE</button>`;
+}
+// move a node without unloading it where the browser can; otherwise a plain move, which
+// reloads a frame once
+function stageMove(parent,node,before){
+  if(typeof parent.moveBefore==='function'&&node.isConnected&&parent.isConnected){
+    try{parent.moveBefore(node,before||null);return}catch(e){}
+  }
+  parent.insertBefore(node,before||null);
+}
+function stageFrame(hostId){
+  const find=()=>{for(const r of pluginFrames.values())if(r.hostId===hostId)return r;return null};
+  let rec=find();
+  if(!rec){mountPluginHost(hostId,true);rec=find()}   // not started yet (lazy): start it here
+  if(!rec)return;                                   // its app is still being looked up
+  const spec=pluginHosts.get(hostId)||rec.spec||{};
+  const art=spec.artifactId?state.artifacts[spec.artifactId]:null;
+  stageEnter({kind:'frame',rec:rec,noteId:spec.noteId||(art&&art.noteId)||null,
+    title:(art&&art.name)||(rec.manifest&&rec.manifest.title)||spec.desk||'App'});
+}
+function stageLegacy(iframeId,artId){
+  const ifr=document.getElementById(iframeId);if(!ifr)return;
+  const art=artId?state.artifacts[artId]:null;
+  stageEnter({kind:'legacy',iframe:ifr,iframeId:iframeId,artId:artId||null,
+    noteId:(art&&art.noteId)||null,title:(art&&art.name)||'App'});
+}
+function stageEnter(src){
+  if(_stage)stageLeave();
+  const surface=document.getElementById('stageSurface');
+  if(src.kind==='frame'){
+    const rec=src.rec,ifr=rec.iframe;
+    src.height=ifr.style.height;
+    if(rec.unloadTimer){clearTimeout(rec.unloadTimer);rec.unloadTimer=null}
+    rec.staged=true;
+    const host=document.getElementById(rec.hostId);
+    stageMove(surface,ifr);                          // out of its host BEFORE the host changes
+    if(host)host.innerHTML=stagePlaceholderHtml();
+    stageListenInside(ifr);
+  }else if(src.kind==='legacy'){
+    const ifr=src.iframe;
+    src.height=ifr.style.height;
+    const tmp=document.createElement('div');tmp.innerHTML=stagePlaceholderHtml(src.iframeId+'-stageph');
+    if(ifr.parentNode)ifr.parentNode.insertBefore(tmp.firstElementChild,ifr);
+    stageMove(surface,ifr);
+    stageListenInside(ifr);
+  }else if(src.kind==='app'){
+    const ov=document.getElementById('embeddedAppOverlay');if(ov)ov.classList.add('staged');
+    const ifr=document.querySelector('#embeddedAppBody iframe');if(ifr)stageListenInside(ifr);
+  }
+  _stage=src;_stageTiles=false;_stageChat=false;
+  stageChrome(true);
+}
+// stageLeave: minimize -- back to where it came from. {destroy} ends it instead (its
+// artifact or its place is gone); {fromRail} is the call view leaving fullscreen itself.
+function stageLeave(opts){
+  const s=_stage;if(!s)return;
+  const o=opts||{};
+  _stage=null;
+  _stageReleasing=true;
+  try{
+    if(s.kind==='frame'){
+      const rec=s.rec;rec.staged=false;
+      if(rec.unloadTimer){clearTimeout(rec.unloadTimer);rec.unloadTimer=null}
+      const host=document.getElementById(rec.hostId);
+      if(host&&!o.destroy&&pluginFrames.has(rec.id)){
+        host.innerHTML='';stageMove(host,rec.iframe);rec.iframe.style.height=s.height||'';
+      }else{
+        destroyPluginFrame(rec.id,false);
+        if(!host)unregisterPluginHost(rec.hostId);      // its place in the chat is gone too
+      }
+    }else if(s.kind==='legacy'){
+      const ph=document.getElementById(s.iframeId+'-stageph');
+      if(ph&&ph.parentNode&&!o.destroy){stageMove(ph.parentNode,s.iframe,ph);ph.remove();s.iframe.style.height=s.height||''}
+      else{try{s.iframe.src='about:blank'}catch(e){}s.iframe.remove()}
+    }else if(s.kind==='app'){
+      const ov=document.getElementById('embeddedAppOverlay');if(ov)ov.classList.remove('staged');
+    }else if(s.kind==='call'){
+      if(!o.fromRail)exitRailFullscreen();
+    }
+  }finally{_stageReleasing=false}
+  stageChrome(false);
+}
+function stageChrome(on){
+  const root=document.documentElement;
+  root.classList.toggle('stage-on',on);
+  if(!on){root.classList.remove('stage-chat','stage-tiles','stage-callbar');_stageTiles=false;_stageChat=false}
+  const bar=document.getElementById('stageBar'),layer=document.getElementById('stageLayer');
+  if(bar)bar.hidden=!on;
+  if(layer)layer.hidden=!(on&&_stage&&(_stage.kind==='frame'||_stage.kind==='legacy'));
+  if(on&&_stage){
+    document.getElementById('stageTitle').textContent=_stage.title||'';
+    // the close cross only where closing differs from minimizing: an app-list app
+    document.getElementById('stageCloseBtn').hidden=_stage.kind!=='app';
+    const chatOk=(_stage.kind==='frame'||_stage.kind==='legacy')&&!!_stage.noteId
+      &&_stage.noteId===state.currentNoteId&&!isDocumentNote(_stage.noteId);
+    const cb=document.getElementById('stageChatBtn');cb.hidden=!chatOk;cb.classList.remove('on');cb.setAttribute('aria-pressed','false');
+    stageHint();
+  }
+  stageSync();
+}
+// in a call: its controls along the bottom, and the VIDEOS toggle beside SCREEN
+function stageSync(){
+  const root=document.documentElement;
+  const vb=document.getElementById('stageVideosBtn');
+  const staged=!!_stage&&_stage.kind!=='call';
+  const cc=document.getElementById('callControls');
+  const inCallBar=staged&&!!state.inCall&&!!cc&&cc.style.display!=='none';
+  root.classList.toggle('stage-callbar',inCallBar);
+  const media=document.getElementById('callMedia');
+  const hasTiles=!!media&&!!media.querySelector('.media-tile');
+  if(vb){
+    const show=staged&&hasTiles;
+    if(vb.hidden===show)vb.hidden=!show;
+    vb.classList.toggle('on',show&&_stageTiles);vb.classList.toggle('offer',!(show&&_stageTiles));
+    vb.setAttribute('aria-pressed',(show&&_stageTiles)?'true':'false');
+    vb.title=_stageTiles?'Hide videos':'Show videos';
+  }
+  root.classList.toggle('stage-tiles',staged&&hasTiles&&_stageTiles);
+  stageLayout();
+}
+function stageToggleTiles(){if(!_stage)return;_stageTiles=!_stageTiles;stageSync()}
+function stageToggleChat(){
+  if(!_stage)return;_stageChat=!_stageChat;
+  document.documentElement.classList.toggle('stage-chat',_stageChat);
+  const cb=document.getElementById('stageChatBtn');cb.classList.toggle('on',_stageChat);cb.setAttribute('aria-pressed',_stageChat?'true':'false');
+  stageLayout();
+  if(_stageChat&&_stage.noteId)scheduleRender(_stage.noteId);
+}
+// the room the bars take, measured as they are laid out right now
+function stageLayout(){
+  const root=document.documentElement.style;
+  if(!_stage){root.removeProperty('--stage-top');root.removeProperty('--stage-bottom');root.removeProperty('--stage-right');return}
+  const bar=document.getElementById('stageBar');
+  root.setProperty('--stage-top',((bar&&bar.offsetHeight)||38)+'px');
+  const cc=document.getElementById('callControls');
+  const cb=document.documentElement.classList.contains('stage-callbar')&&cc?cc.offsetHeight:0;
+  root.setProperty('--stage-bottom',cb+'px');
+  const cw=phoneMode()?window.innerWidth:Math.min(420,Math.round(window.innerWidth*0.42));
+  root.setProperty('--stage-chat-w',cw+'px');
+  root.setProperty('--stage-right',(_stageChat&&!phoneMode()?cw:0)+'px');
+}
+// once a visit: how to get the mouse back from a game that has taken it
+function stageHint(){
+  const h=document.getElementById('stageHint');if(!h)return;
+  if(_stageHinted||!_stage||_stage.kind==='call'){h.hidden=true;return}
+  _stageHinted=true;
+  h.textContent='If the app has your mouse, press Esc first. Ctrl+Shift+G or ▁ minimizes.';
+  h.hidden=false;
+  setTimeout(()=>{h.hidden=true;stageLayout()},7000);
+}
+// Ctrl+Shift+G minimizes -- also inside a frame this page may listen to (a same-origin app);
+// a sandboxed frame keeps its keys to itself, and there it is Esc and the bar
+function stageKey(e){
+  if(_stage&&e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyG'){e.preventDefault();e.stopPropagation();stageLeave()}
+}
+function stageListenInside(ifr){
+  const attach=()=>{try{ifr.contentWindow.addEventListener('keydown',stageKey,true)}catch(e){}};
+  attach();ifr.addEventListener('load',attach);
+}
+window.addEventListener('keydown',stageKey,true);
+window.addEventListener('resize',()=>{if(_stage)stageLayout()});
+document.getElementById('stageMinBtn').addEventListener('click',()=>stageLeave());
+document.getElementById('stageCloseBtn').addEventListener('click',()=>{if(_stage&&_stage.kind==='app')closeEmbeddedApp();else stageLeave()});
+document.getElementById('stageChatBtn').addEventListener('click',stageToggleChat);
+document.getElementById('embeddedAppStage').addEventListener('click',()=>{
+  if(document.getElementById('embeddedAppOverlay').classList.contains('open'))
+    stageEnter({kind:'app',title:document.getElementById('embeddedAppTitle').textContent||'App',noteId:null});
+});
 function pluginArtifactHasPendingUpdate(artifactId){
   for(const rec of pluginFrames.values())if(rec.spec&&rec.spec.artifactId===artifactId&&rec.pendingUpdate)return true;
   return false;
 }
 function mountPluginHost(hostId,force){
   const host=document.getElementById(hostId),spec=pluginHosts.get(hostId);if(!host||!spec)return;
-  for(const rec of pluginFrames.values())if(rec.hostId===hostId){rec.lastSeen=Date.now();return}
+  for(const rec of pluginFrames.values())if(rec.hostId===hostId){
+    rec.lastSeen=Date.now();
+    // its frame is on the stage: the rebuilt host only marks the place
+    if(rec.staged&&!host.querySelector('.stage-placeholder'))host.innerHTML=stagePlaceholderHtml();
+    return;
+  }
   const manifest=pluginManifestFor(spec.desk,spec.publisher,spec.mode);
   if(!manifest){
     if(_grimoireApps.state!=='loaded'){pluginFallback(host,'Loading app…',false);ensurePluginManifests().then(function(){mountPluginHost(hostId,force)});return}
@@ -9653,7 +9915,7 @@ function observePluginHost(hostId,spec){
       for(const entry of entries){
         const id=entry.target.id;
         if(entry.isIntersecting){mountPluginHost(id,false);for(const rec of pluginFrames.values())if(rec.hostId===id&&rec.unloadTimer){clearTimeout(rec.unloadTimer);rec.unloadTimer=null}}
-        else for(const rec of pluginFrames.values())if(rec.hostId===id&&!rec.unloadTimer)rec.unloadTimer=setTimeout(function(){destroyPluginFrame(rec.id,true)},15_000);
+        else for(const rec of pluginFrames.values())if(rec.hostId===id&&!rec.unloadTimer&&!rec.staged)rec.unloadTimer=setTimeout(function(){destroyPluginFrame(rec.id,true)},15_000);
       }
     },{rootMargin:'320px 0px'});
   }
@@ -10075,6 +10337,8 @@ function openEmbeddedApp(href,desk,title,sizeHint,context,source){
   overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');
   pluginHosts.set(hostId,{mode:'embedded-app',desk:desk,publisher:appPublisher(desk)||null,noteId:state.currentNoteId,replyToEid:null,persistent:true,href:safe,width:size&&size.width,height:size&&size.height,media:!!(sizeHint&&sizeHint.media),pointerLock:!!(sizeHint&&sizeHint.pointerLock),context:context||null,sourceArtifactId:(source&&source.artifactId)||null,sourceNoteId:(source&&source.noteId)||null,sourceDesk:(source&&source.desk)||null});
   mountPluginHost(hostId,true);
+  // an app opens straight onto the stage; minimizing gives the window above
+  stageEnter({kind:'app',title:title||('%'+desk),noteId:null});
 }
 // nb:open-app bridge: a registered plugin iframe asks the host to open the normal embedded
 // app overlay (same surface as a manual app launch). Generic: same-origin local app hrefs only,
@@ -10129,6 +10393,7 @@ function copyPluginText(rec,payload){
   }catch(e){fail((e&&e.message)?e.message:'clipboard denied');}
 }
 function closeEmbeddedApp(){
+  if(_stage&&_stage.kind==='app')stageLeave();
   const overlay=document.getElementById('embeddedAppOverlay'),body=document.getElementById('embeddedAppBody');if(!overlay||!body)return;
   destroyPluginFramesWithin(body);body.innerHTML='';overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');embeddedAppHref='';
 }
@@ -10137,7 +10402,7 @@ document.getElementById('pluginToolOverlay').addEventListener('click',function(e
 document.getElementById('embeddedAppClose').addEventListener('click',closeEmbeddedApp);
 document.getElementById('embeddedAppOpenNew').addEventListener('click',function(){if(embeddedAppHref)window.open(embeddedAppHref,'_blank','noopener')});
 document.getElementById('embeddedAppOverlay').addEventListener('click',function(e){if(e.target===this)closeEmbeddedApp()});
-document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(document.getElementById('pluginToolOverlay').classList.contains('open'))closePluginTool();else if(document.getElementById('embeddedAppOverlay').classList.contains('open'))closeEmbeddedApp()});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(document.getElementById('pluginToolOverlay').classList.contains('open'))closePluginTool();else if(document.getElementById('embeddedAppOverlay').classList.contains('open')&&!(_stage&&_stage.kind==='app'))closeEmbeddedApp()});   // Esc on the stage is how a game gives the mouse back, never a close
 function updateAttachMenu(){
   const btn=document.getElementById('attachFileBtn');if(!btn)return;
   const appBox=document.getElementById('attachAppItems');if(appBox)appBox.innerHTML='';
@@ -16532,19 +16797,13 @@ function toggleTileExpand(tile){
   _theaterKey=key;          // restage; stays in theater and keeps fullscreen if active
   renderCallRail();
 }
+// STAGE: the call view takes the stage -- the WHOLE rail, in the page, below the stage
+// bar, whose minimize brings it back. No browser fullscreen, so the bar stays reachable.
 function enterRailFullscreen(){
   const rail=document.getElementById('callRail');
-  if(!rail)return;
-  const req=rail.requestFullscreen||rail.webkitRequestFullscreen;
-  if(req){
-    try{
-      const r=req.call(rail);
-      if(r&&r.catch)r.catch(()=>{_railFsFallback=true;rail.classList.add('rail-fs-fallback');applyTheaterWidth()});
-    }catch(e){_railFsFallback=true;rail.classList.add('rail-fs-fallback')}
-  }else{
-    // no Fullscreen API: in-page fullscreen of the WHOLE rail, never a new window
-    _railFsFallback=true;rail.classList.add('rail-fs-fallback');
-  }
+  if(!rail||(_stage&&_stage.kind==='call'))return;
+  _railFsFallback=true;rail.classList.add('rail-fs-fallback');
+  stageEnter({kind:'call',title:'Call',noteId:state.inCall||state.currentNoteId||null});
   applyTheaterWidth();
   syncStagedFsBtn();
 }
@@ -16555,6 +16814,7 @@ function exitRailFullscreen(){
     else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
   }
   if(_railFsFallback){_railFsFallback=false;if(rail)rail.classList.remove('rail-fs-fallback')}
+  if(_stage&&_stage.kind==='call'&&!_stageReleasing)stageLeave({fromRail:true});
   applyTheaterWidth();
   syncStagedFsBtn();
 }
@@ -16574,7 +16834,7 @@ function syncStagedFsBtn(){
     b.tabIndex=staged?0:-1;
     if(!staged)return;
     b.textContent=on?'⤡':'⛶';
-    b.title=on?'Exit fullscreen':'Fullscreen the call';
+    b.title=on?'Back to the call view':'Stage the call';
     b.setAttribute('aria-label',b.title);
     b.setAttribute('aria-pressed',on?'true':'false');
   });
@@ -16669,7 +16929,7 @@ function ensureTile(container,key,kind,label,ship){
   tile.appendChild(btn);
   const fs=document.createElement('button');
   fs.className='media-fs';fs.type='button';fs.textContent='⛶';fs.tabIndex=-1;
-  fs.title='Fullscreen the call';fs.setAttribute('aria-label','Fullscreen the call');
+  fs.title='Stage the call';fs.setAttribute('aria-label','Stage the call');
   fs.setAttribute('aria-pressed','false');fs.setAttribute('aria-hidden','true');
   fs.onclick=(e)=>{e.stopPropagation();toggleRailFullscreen()};
   fs.ondblclick=(e)=>{e.stopPropagation()};
@@ -17102,6 +17362,8 @@ function syncCallControls(){
   // ADMIN, REC and the gear move to a second row while ADMIN or REC is shown
   const ctl=document.getElementById('callControls');
   if(ctl)ctl.classList.toggle('has-tools',!!((adm&&!adm.hidden)||(rb&&!rb.hidden)));
+  // on the stage: the call bar and the VIDEOS toggle follow the call
+  if(_stage)stageSync();
 }
 let _callPending=false;
 // Temporary, query-gated phone diagnostics. Nothing is rendered unless the page was

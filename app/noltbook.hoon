@@ -1698,7 +1698,8 @@
           us=@p
       ==
   ^-  ?
-  ?:  (is-host-unavailable nid hs)  %.y
+  ::  no host mark ever blocks a DM (+stale-host-marks)
+  ?:  &((is-host-unavailable nid hs) !(is-dm nid nmap))  %.y
   (is-removed-self nid nmap us)
 ::  build-host-status-cards: emit %note-host-status fact for each id setting
 ::  status, on both /notes and /notes/[id] paths.
@@ -4376,21 +4377,445 @@
       (gf-paths paths `update:noltbook`[%headline-updated id.n headline.n])
       (gf-paths paths `update:noltbook`[%note-renamed id.n name.n])
   ==
-::  send a member its invite again, with the child notes a first join sends. A host
-::  lists a ship from the moment it invites it, but the invite can be lost (a nack, a
-::  breach) and a member can lose its copy (breach, reinstall). The member side takes
-::  a repeated invite as a reinvite and keeps its history.
+::  ===== MEMBERSHIP REPAIR =====
+::  A host lists a ship from the moment it invites it, but the invite can be lost (a
+::  nack, a breach) and a member can lose its copy (breach, reinstall, old state put
+::  back). That member asks to join again, and the host sends its copy again: as our
+::  pokes (+reinvite-cards), and as the answer on the /repair/[nid] watch the member
+::  opens itself (+repair-facts), which still arrives when our pokes to that ship are
+::  being lost. A repair changes nothing on the host. The member side takes the copy
+::  as a reinvite and keeps its history.
+::
+::  repair-ok: may `who` have its copy of `n` again? Only a %group or %document we
+::  host, only for a ship that shares it (+shares-note), and never for ourselves: the
+::  host's own copy is the original, and an invite to it would subscribe us to our own
+::  note (see %remote-invite).
+++  repair-ok
+  |=  [who=@p n=note:noltbook our=@p nm=(map @ta (set @p)) nmap=(map @ta note:noltbook)]
+  ^-  ?
+  ?&  !=(who our)
+      =(our creator.n)
+      ?|(=(%group type.n) =(%document type.n))
+      (shares-note who n nm nmap)
+  ==
+::  shares-note: `who` is on BOTH lists -- users, which carries the note's traffic and
+::  without which the member side refuses an invite, and the logical members -- and is
+::  not removed.
+++  shares-note
+  |=  [who=@p n=note:noltbook nm=(map @ta (set @p)) nmap=(map @ta note:noltbook)]
+  ^-  ?
+  ?&  (~(has in users.n) who)
+      !(~(has in removed.n) who)
+      (~(has in (logical-members-of id.n nm nmap)) who)
+  ==
+::  repair-descendants: the child notes under `root` that `who` still shares, parent
+::  first (BFS), so each arrives after its parent. Same host; %group, %notebook and
+::  %document. A child `who` does not share (removed from it alone, or never given
+::  it) is left out, and so is everything under it.
+++  repair-descendants
+  |=  [who=@p root=@ta nm=(map @ta (set @p)) nmap=(map @ta note:noltbook)]
+  ^-  (list @ta)
+  =/  root-note=(unit note:noltbook)  (~(get by nmap) root)
+  ?~  root-note  ~
+  =/  host=@p  creator.u.root-note
+  =/  queue=(list @ta)  children.u.root-note
+  =/  acc=(list @ta)  ~
+  |-
+  ?~  queue  (flop acc)
+  =/  cid=@ta  i.queue
+  =/  cur=(unit note:noltbook)  (~(get by nmap) cid)
+  ?~  cur  $(queue t.queue)
+  ?.  ?&  ?|  =(%group type.u.cur)  =(%notebook type.u.cur)
+              =(%document type.u.cur)
+          ==
+          =(creator.u.cur host)
+          (shares-note who u.cur nm nmap)
+      ==
+    $(queue t.queue)
+  $(queue (weld t.queue children.u.cur), acc [cid acc])
+::  repair-remotes: the copy, in install order: the root invite, then each child from
+::  +repair-descendants. The same remotes go out as pokes or as facts.
+++  repair-remotes
+  |=  [who=@p n=note:noltbook nm=(map @ta (set @p)) nmap=(map @ta note:noltbook)]
+  ^-  (list remote:noltbook)
+  :-  [%remote-invite id.n name.n type.n creator.n users.n visibility.n writable.n]
+  %+  murn  (repair-descendants who id.n nm nmap)
+  |=  cid=@ta
+  ^-  (unit remote:noltbook)
+  =/  c=(unit note:noltbook)  (~(get by nmap) cid)
+  ?~  c  ~
+  ?~  parent.u.c  ~
+  `[%remote-child-note u.parent.u.c u.c]
+::  reinvite-cards: the copy as our pokes, on the wires a first invite uses.
 ++  reinvite-cards
-  |=  [who=@p n=note:noltbook nmap=(map @ta note:noltbook)]
+  |=  [who=@p n=note:noltbook nm=(map @ta (set @p)) nmap=(map @ta note:noltbook)]
   ^-  (list card)
-  =/  inv=remote:noltbook
-    [%remote-invite id.n name.n type.n creator.n users.n visibility.n writable.n]
-  =/  descs=(list @ta)
-    ?.  =(%group type.n)  ~
-    (collect-group-descendants id.n nmap)
-  :-  (rpoke /invite/(scot %p who)/[id.n] who inv)
-  ?~  descs  ~
-  (build-remote-child-notes-to-ship who descs nmap)
+  %+  turn  (repair-remotes who n nm nmap)
+  |=  rem=remote:noltbook
+  ^-  card
+  ?:  ?=(%remote-child-note -.rem)
+    (rpoke /child-out/(scot %p who)/[id.note.rem] who rem)
+  (rpoke /invite/(scot %p who)/[id.n] who rem)
+::  repair-facts: on-watch's answer to a member's /repair/[nid] watch -- the copy as
+::  facts, then the kick that ends the watch (Gall closes its flow behind it). A ship
+::  not entitled to a repair, or a note we do not have, gets the kick alone.
+++  repair-facts
+  |=  $:  who=@p  nid=@ta  our=@p  blocked=(set @p)
+          nm=(map @ta (set @p))  nmap=(map @ta note:noltbook)
+      ==
+  ^-  (list card)
+  =/  n=(unit note:noltbook)  (~(get by nmap) nid)
+  =/  rems=(list remote:noltbook)
+    ?~  n  ~
+    ?:  (~(has in blocked) who)  ~
+    ?.  (repair-ok who u.n our nm nmap)  ~
+    (repair-remotes who u.n nm nmap)
+  %+  snoc
+    %+  turn  rems
+    |=(rem=remote:noltbook `card`[%give %fact ~ %noltbook-remote !>(rem)])
+  [%give %kick ~ ~]
+::  repair-pull-cards: the member side of a join request -- the request as a poke, as
+::  before, plus the /repair/[nid] watch. Only a host with this code answers the watch;
+::  any other refuses it, and that refusal is ignored (on-agent). A watch still open
+::  from an earlier request is left first, since Gall refuses a second on one wire.
+++  repair-pull-cards
+  |=  [=bowl:gall host=@p nid=@ta]
+  ^-  (list card)
+  =/  ask=card
+    (rpoke /join-req/(scot %p host)/[nid] host `remote:noltbook`[%remote-join-request nid])
+  ?:  =(host our.bowl)  ~
+  =/  =wire  /repair/(scot %p host)/[nid]
+  =/  pull=card  [%pass wire %agent [host %noltbook] %watch /repair/[nid]]
+  ?.  (~(has by wex.bowl) [wire host %noltbook])  ~[ask pull]
+  :~  [%pass wire %agent [host %noltbook] %leave ~]
+      ask
+      pull
+  ==
+::  repair-take: a fact on our /repair watch. Only the host's invite and child notes are
+::  taken, through +rem-handle exactly as its pokes would be (src.bowl is the host).
+++  repair-take
+  |=  [=bowl:gall =cage sin=state-83]
+  ^-  (quip card state-83)
+  ?.  =(%noltbook-remote p.cage)  `sin
+  =/  rem  !<(remote:noltbook q.cage)
+  ?.  ?=(?(%remote-invite %remote-child-note) -.rem)  `sin
+  (rem-handle bowl rem sin)
+::  note-watch-cards: watch a hosted note. A watch already open on the wire is left
+::  first, so a repeated invite renews the subscription (replacing a dead one) instead
+::  of failing with "subscribe wire not unique".
+++  note-watch-cards
+  |=  [=bowl:gall nid=@ta host=@p]
+  ^-  (list card)
+  ?:  =(host our.bowl)  ~
+  =/  =wire  /remote-note/[nid]
+  =/  sub=card  [%pass wire %agent [host %noltbook] %watch /notes/[nid]]
+  ?.  (~(has by wex.bowl) [wire host %noltbook])  ~[sub]
+  :~  [%pass wire %agent [host %noltbook] %leave ~]
+      sub
+  ==
+::  ===== SNAPSHOT SIZE =====
+::  A remote member's /notes snapshot goes out on a new Ames flow, which starts with a
+::  one-packet window. Give it more than about six facts at once and over five wait
+::  unsent: Ames raises %clog, Gall kicks the member, the member re-subscribes at once,
+::  and the next snapshot does the same -- a loop that ran for days (2026-11-13). So a
+::  remote snapshot carries the essentials and only as many optional facts as fit under
+::  +snap-max; the member asks for the rest on a one-shot /note-meta watch.
+++  snap-max  6
+::  note-extra-cards: the optional part of a note's snapshot, on the current watch --
+::  the pin, the live "active" status, and artifact envelopes (%group and gossip).
+++  note-extra-cards
+  |=  [nid=@ta now=@da gossipy=? st=state-83]
+  ^-  (list card)
+  =,  st
+  =/  nt=(unit note:noltbook)  (~(get by notes) nid)
+  ;:  weld
+    =/  pin  (~(get by note-pins) nid)
+    ?~  pin  ~
+    ~[(gf-paths ~ `update:noltbook`[%note-pin-updated nid pin])]
+  ::
+    =/  a  (~(get by note-active) nid)
+    ?~  a  ~
+    ?:  (lte expires-at.u.a now)  ~
+    ~[(gf-paths ~ `update:noltbook`[%note-active-updated nid `u.a])]
+  ::
+    ?.  |(gossipy &(?=(^ nt) =(%group type.u.nt)))  ~
+    =/  aenvs  ~(val by (fall (~(get by artifact-envelopes) nid) *(map @ta artifact-envelope:noltbook)))
+    ?~  aenvs  ~
+    ~[(gf-paths ~ `update:noltbook`[%artifact-envelope-list nid aenvs])]
+  ==
+::  note-meta-facts: on-watch's answer to a member's /note-meta/[nid] watch -- the
+::  note's description (+note-meta-cards; never for a DM, gossip, Cover or Rumors) and
+::  the optional facts, then the kick. A ship not allowed to watch the note gets the
+::  kick alone.
+++  note-meta-facts
+  |=  [who=@p nid=@ta our=@p now=@da st=state-83]
+  ^-  (list card)
+  =/  nt=(unit note:noltbook)  (~(get by notes.st) nid)
+  =/  facts=(list card)
+    ?~  nt  ~
+    ?:  (~(has in import-only-dms.st) nid)  ~
+    ?.  (~(has in users.u.nt) who)  ~
+    =/  gossipy=?  |(=(nid %cover) =(%gossip type.u.nt))
+    =/  hosted=?
+      ?&  !gossipy
+          !=(nid %ars-rumors)
+          =(our creator.u.nt)
+          !?=(?(%dm %cover) type.u.nt)
+      ==
+    ::  MEMBER SYNC: the member list first, so a member that subscribes again -- after
+    ::  any gap -- has the current one straight away (+wants-note-sub)
+    =/  roster=(list card)
+      ?.  hosted  ~
+      :~  %+  gf-paths  ~
+          :*  %note-users-updated  nid  type.u.nt
+              ~(tap in users.u.nt)  ~(tap in removed.u.nt)
+              (member-rev-of nid member-revs.st)
+          ==
+      ==
+    ::  at most +snap-max facts, so this answer cannot clog either
+    %+  scag  snap-max
+    ;:  weld
+      roster
+      ?.(hosted ~ (note-meta-cards ~ u.nt))
+      (note-extra-cards nid now gossipy st)
+    ==
+  (snoc facts [%give %kick ~ ~])
+::  note-meta-pull-cards: the member side -- once a host accepts our /notes watch, ask
+::  it for the rest of the snapshot (+note-meta-facts). Not for notes with nothing to
+::  fetch (DMs, gossip, Cover, Rumors). A watch still open on the wire is left first.
+++  note-meta-pull-cards
+  |=  [=bowl:gall nid=@ta host=@p nmap=(map @ta note:noltbook)]
+  ^-  (list card)
+  ?:  =(host our.bowl)  ~
+  ?:  |(=(nid %cover) =(nid %ars-rumors))  ~
+  =/  nt=(unit note:noltbook)  (~(get by nmap) nid)
+  ?~  nt  ~
+  ?:  ?=(?(%dm %gossip %cover) type.u.nt)  ~
+  =/  =wire  /note-meta/[nid]
+  =/  pull=card  [%pass wire %agent [host %noltbook] %watch /note-meta/[nid]]
+  ?.  (~(has by wex.bowl) [wire host %noltbook])  ~[pull]
+  :~  [%pass wire %agent [host %noltbook] %leave ~]
+      pull
+  ==
+::  ===== DMs HAVE NO HOST =====
+::  A host mark (%host-deleted / %host-unreachable) blocks every write to a note until
+::  its host answers again. A DM has no host to answer, so a mark there -- from an old
+::  delete by the ship that started it, or a failed watch after that ship left -- locked
+::  the DM for good, and new messages could still merge into the locked room. So a DM
+::  never takes a mark and no mark blocks one; every load drops those already set.
+::
+::  is-dm: nid is a DM we hold
+++  is-dm
+  |=  [nid=@ta nmap=(map @ta note:noltbook)]
+  ^-  ?
+  =(`%dm (bind (~(get by nmap) nid) |=(n=note:noltbook type.n)))
+::  stale-host-marks: marks that can only do harm -- on a DM, or on a note we no longer
+::  hold (a Leave used to leave its mark behind).
+++  stale-host-marks
+  |=  [hs=(map @ta ?(%host-deleted %host-unreachable)) nmap=(map @ta note:noltbook)]
+  ^-  (list @ta)
+  %+  murn  ~(tap by hs)
+  |=  [nid=@ta *]
+  ^-  (unit @ta)
+  ?.  |(!(~(has by nmap) nid) (is-dm nid nmap))  ~
+  `nid
+::  dm-leave: leaving a DM removes our copy only; the other ship keeps theirs. When the
+::  conversation starts again, from either side, ours starts empty: everything we held
+::  for it goes now (its mark, attachments, pin and mentions too), our watch on the
+::  other ship ends, and nothing later hands the old history back (+dm-fresh-messages).
+++  dm-leave
+  |=  [=bowl:gall nid=@ta n=note:noltbook arts=(map @ta artifact:noltbook) st=state-83]
+  ^-  (quip card state-83)
+  =/  =wire  /remote-note/[nid]
+  =/  unwatch=(list card)
+    ?.  (~(has by wex.bowl) [wire creator.n %noltbook])  ~
+    ~[[%pass wire %agent [creator.n %noltbook] %leave ~]]
+  :-  [(gf-notes `update:noltbook`[%note-deleted nid]) unwatch]
+  %=  st
+    notes             (~(del by notes.st) nid)
+    messages          (~(del by messages.st) nid)
+    artifacts         arts
+    cleared-mentions  (~(del by cleared-mentions.st) nid)
+    note-members      (~(del by note-members.st) nid)
+    host-status       (~(del by host-status.st) nid)
+    mentions          (~(del by mentions.st) nid)
+    note-pins         (~(del by note-pins.st) nid)
+  ::
+      dm-artifact-refs
+    %-  ~(gas by *(map @uv dm-artifact-ref:noltbook))
+    %+  skip  ~(tap by dm-artifact-refs.st)
+    |=([* r=dm-artifact-ref:noltbook] =(note-id.r nid))
+  ==
+::  dm-fresh-messages: drop any history kept under `nid` for a conversation we do not
+::  hold. Applied before a DM is installed or merged under `nid`, so history left there
+::  (say, by a snapshot that arrived after we left) is never merged back in.
+++  dm-fresh-messages
+  |=  [nid=@ta nmap=(map @ta note:noltbook) msgs=(map @ta (list message:noltbook))]
+  ^-  (map @ta (list message:noltbook))
+  ?:  (~(has by nmap) nid)  msgs
+  (~(del by msgs) nid)
+::  ===== MEMBER SYNC =====
+::  A member's copy of a hosted note stays current only through its subscription to the
+::  host's /notes/[nid]. Gall can end that subscription -- a kick after the member's
+::  queue clogged while it was down, a refused watch -- and a member can come back
+::  holding a record that says "subscribed" while the host has dropped it. Nothing used
+::  to notice either, so the member's list froze. As in Tlon Groups, the member repairs
+::  it itself, with no polling and no stored state:
+::    - every load: watch each member note that holds no subscription, and ask each of
+::      their hosts once which subscriptions it really holds (/member-check);
+::    - a kick: watch again after 30 seconds;
+::    - a refused watch: look again at 1, 2, 4 ... minutes, up to an hour (+resub-step);
+::    - a member writing to a note it holds no subscription for: the host tells it to
+::      subscribe again (%remote-note-wake).
+::  A new subscription then pulls the member list with the rest (+note-meta-facts).
+::
+::  wants-note-sub: we should hold a subscription to this note's host -- someone else
+::  hosts it (a DM, gossip and Cover have no host to follow), it lists us, has not
+::  removed us, and its host has not deleted it.
+++  wants-note-sub
+  |=  [n=note:noltbook our=@p hs=(map @ta ?(%host-deleted %host-unreachable))]
+  ^-  ?
+  ?&  !=(our creator.n)
+      ?=(?(%group %notebook %document) type.n)
+      (~(has in users.n) our)
+      !(~(has in removed.n) our)
+      !(is-host-deleted id.n hs)
+  ==
+::  note-sub: our subscription to a note's host as Gall holds it -- ~ when there is
+::  none, else whether the host has acknowledged it (| while it is still in flight)
+++  note-sub
+  |=  [=bowl:gall nid=@ta host=@p]
+  ^-  (unit ?)
+  =/  w  (~(get by wex.bowl) [/remote-note/[nid] host %noltbook])
+  ?~  w  ~
+  `acked.u.w
+++  resub-max  30
+::  resub-wait-card: look at a note's subscription again in `d` seconds (look number `n`)
+++  resub-wait-card
+  |=  [nid=@ta d=@ud n=@ud now=@da]
+  ^-  card
+  [%pass /resub-wait/[nid]/(scot %ud d)/(scot %ud n) %arvo %b %wait (add now (mul ~s1 d))]
+::  resub-step: one look. Subscribed: done. A watch still in flight: look again later --
+::  Ames delivers it whenever the host is back, so nothing is sent meanwhile. None at
+::  all: watch, and look again. The delay doubles up to an hour; after +resub-max looks
+::  the next load, wake or repair takes over. Only a kick or the moment a note FIRST
+::  turns unreachable starts these looks, so they never multiply.
+++  resub-step
+  |=  $:  =bowl:gall  nid=@ta  d=@ud  n=@ud
+          hs=(map @ta ?(%host-deleted %host-unreachable))
+          nmap=(map @ta note:noltbook)
+      ==
+  ^-  (list card)
+  =/  nt=(unit note:noltbook)  (~(get by nmap) nid)
+  ?~  nt  ~
+  ?.  (wants-note-sub u.nt our.bowl hs)  ~
+  =/  sub=(unit ?)  (note-sub bowl nid creator.u.nt)
+  ?:  =(`& sub)  ~
+  ?:  (gte n resub-max)  ~
+  =/  next=card  (resub-wait-card nid (min (mul 2 d) 3.600) +(n) now.bowl)
+  ?^  sub  ~[next]
+  ~[[%pass /remote-note/[nid] %agent [creator.u.nt %noltbook] %watch /notes/[nid]] next]
+::  resub-now-cards: the host just proved it is there (a probe answered): watch now if
+::  we hold no subscription to it
+++  resub-now-cards
+  |=  [=bowl:gall nid=@ta hs=(map @ta ?(%host-deleted %host-unreachable)) nmap=(map @ta note:noltbook)]
+  ^-  (list card)
+  =/  nt=(unit note:noltbook)  (~(get by nmap) nid)
+  ?~  nt  ~
+  ?.  (wants-note-sub u.nt our.bowl hs)  ~
+  ?^  (note-sub bowl nid creator.u.nt)  ~
+  ~[[%pass /remote-note/[nid] %agent [creator.u.nt %noltbook] %watch /notes/[nid]]]
+::  resub-load-cards: on load, watch every member note that holds no subscription, and
+::  ask each of their hosts once which subscriptions it really holds (/member-check;
+::  one still in flight from an earlier load is left to Ames)
+++  resub-load-cards
+  |=  [=bowl:gall hs=(map @ta ?(%host-deleted %host-unreachable)) nmap=(map @ta note:noltbook)]
+  ^-  (list card)
+  =/  mine=(list note:noltbook)
+    (skim ~(val by nmap) |=(n=note:noltbook (wants-note-sub n our.bowl hs)))
+  =/  watches=(list card)
+    %+  murn  mine
+    |=  n=note:noltbook
+    ^-  (unit card)
+    ?^  (note-sub bowl id.n creator.n)  ~
+    `[%pass /remote-note/[id.n] %agent [creator.n %noltbook] %watch /notes/[id.n]]
+  =/  hosts=(list @p)  ~(tap in (silt (turn mine |=(n=note:noltbook creator.n))))
+  =/  checks=(list card)
+    %+  murn  hosts
+    |=  h=@p
+    ^-  (unit card)
+    =/  =wire  /member-check/(scot %p h)
+    ?:  (~(has by wex.bowl) [wire h %noltbook])  ~
+    `[%pass wire %agent [h %noltbook] %watch /member-check]
+  (weld watches checks)
+::  member-status-facts: on-watch's answer to a member's /member-check -- every note we
+::  host that lists it, and whether it subscribes to it right now -- then the kick
+++  member-status-facts
+  |=  [=bowl:gall who=@p nmap=(map @ta note:noltbook)]
+  ^-  (list card)
+  =/  subs=(set path)
+    %-  silt
+    %+  murn  ~(val by sup.bowl)
+    |=([s=ship p=path] ?.(=(s who) ~ `p))
+  =/  rows=(list [note-id=@ta subscribed=?])
+    %+  murn  ~(val by nmap)
+    |=  n=note:noltbook
+    ^-  (unit [note-id=@ta subscribed=?])
+    ?.  =(our.bowl creator.n)  ~
+    ?.  ?=(?(%group %notebook %document) type.n)  ~
+    ?.  (~(has in users.n) who)  ~
+    ?:  (~(has in removed.n) who)  ~
+    `[id.n (~(has in subs) /notes/[id.n])]
+  :~  [%give %fact ~ %noltbook-remote !>(`remote:noltbook`[%remote-member-status rows])]
+      [%give %kick ~ ~]
+  ==
+::  member-status-take: the host's answer to our /member-check. A note it says we hold
+::  no subscription to, while our record says we do, is a ghost: leave it and watch
+::  afresh. One with none at all: watch. One still in flight: Ames has it.
+++  member-status-take
+  |=  $:  =bowl:gall  =cage
+          hs=(map @ta ?(%host-deleted %host-unreachable))
+          nmap=(map @ta note:noltbook)
+      ==
+  ^-  (list card)
+  ?.  =(%noltbook-remote p.cage)  ~
+  =/  rem  !<(remote:noltbook q.cage)
+  ?.  ?=(%remote-member-status -.rem)  ~
+  %-  zing
+  %+  turn  notes.rem
+  |=  [nid=@ta subscribed=?]
+  ^-  (list card)
+  ?:  subscribed  ~
+  =/  nt=(unit note:noltbook)  (~(get by nmap) nid)
+  ?~  nt  ~
+  ?.  =(src.bowl creator.u.nt)  ~
+  ?.  (wants-note-sub u.nt our.bowl hs)  ~
+  ?:  =(`| (note-sub bowl nid creator.u.nt))  ~
+  (note-watch-cards bowl nid creator.u.nt)
+::  note-wake-cards: a member wrote to a note we host (a message, an edit, a delete)
+::  while holding no subscription to it -- tell it to subscribe again
+++  note-wake-cards
+  |=  [=bowl:gall rem=remote:noltbook nmap=(map @ta note:noltbook)]
+  ^-  (list card)
+  =/  nid=(unit @ta)
+    ?+  -.rem  ~
+      %remote-message     `note-id.rem
+      %remote-edit-msg    `note-id.rem
+      %remote-delete-msg  `note-id.rem
+    ==
+  ?~  nid  ~
+  =/  who=@p  src.bowl
+  ?:  =(who our.bowl)  ~
+  =/  nt=(unit note:noltbook)  (~(get by nmap) u.nid)
+  ?~  nt  ~
+  ?.  =(our.bowl creator.u.nt)  ~
+  ?.  ?=(?(%group %notebook %document) type.u.nt)  ~
+  ?.  (~(has in users.u.nt) who)  ~
+  ?:  (~(has in removed.u.nt) who)  ~
+  ?:  %+  lien  ~(val by sup.bowl)
+      |=([s=ship p=path] &(=(s who) =(p /notes/[u.nid])))
+    ~
+  ~[(rpoke /note-wake/(scot %p who)/[u.nid] who `remote:noltbook`[%remote-note-wake u.nid])]
 ::  wire for DM file/app content sent to `who`. Gall never closes a poke's Ames flow,
 ::  so a wire per request left a new flow behind every time; four lanes per ship
 ::  keep that bounded while one large file cannot hold up every other reply.
@@ -5466,6 +5891,14 @@
         ?.  =(%dm type.rem)  `state
         :_  state
         ~[(rpoke /dm-block-rej/(scot %p src.bowl)/[note-id.rem] src.bowl `remote:noltbook`[%remote-dm-blocked note-id.rem])]
+      ::  only the note's host invites to it, or we do by hand from the dojo (repairing a
+      ::  ship whose host's pokes no longer arrive). Every inviter, a DM's included, puts
+      ::  itself in creator, so another ship cannot plant a note under a host's name.
+      ?.  |(=(src.bowl creator.rem) =(src.bowl our.bowl))  `state
+      ::  never an invite to a note we host. Installing it would watch our own /notes
+      ::  path, and each fact taken on that watch goes back out on the same path to us:
+      ::  one event that never ends (it froze ~mignes-magtel, 2026-11-13).
+      ?:  =(creator.rem our.bowl)  `state
       =/  raw-note=note:noltbook
         [note-id.rem name.rem type.rem creator.rem users.rem ~ ~ ~ ~ visibility.rem ~ writable.rem ~ ~]
       ::  An authenticated DM invitation can establish only our own pair.
@@ -5549,6 +5982,8 @@
           ==
         ::  Part 5: merge timeline + rekey every note-id-keyed field (lossless), then
         ::  apply peer + recency updates. reconcile installs the canonical winner.
+        ::  History kept under an id we no longer hold is not merged back (+dm-leave).
+        =.  messages  (dm-fresh-messages note-id.rem notes messages)
         =.  state  (reconcile-dm-roots state old-id note-id.rem new-note)
         :_  %=  state
               peers  new-peers
@@ -5568,10 +6003,26 @@
       ?:  =(note-id.rem %cover)
         :_  state(notes notes-after, messages msgs-after, peers new-peers)
         :(weld [(gf-notes upd) ~] ars-cards)
-      =/  sub-card=card
-        [%pass /remote-note/[note-id.rem] %agent [creator.rem %noltbook] %watch /notes/[note-id.rem]]
+      ::  a reinvite renews a watch we may still hold (+note-watch-cards)
+      =/  sub-cards=(list card)  (note-watch-cards bowl note-id.rem creator.rem)
       :_  state(notes notes-after, messages msgs-after, note-members members-after, peers new-peers, note-activity (put-activity note-activity note-id.rem now.bowl), note-unread-activity (put-unread-activity note-unread-activity note-id.rem now.bowl))
-      :(weld [sub-card (gf-notes upd) (activity-fact note-id.rem now.bowl) (unread-activity-fact note-id.rem now.bowl) ~] ars-cards)
+      :(weld sub-cards [(gf-notes upd) (activity-fact note-id.rem now.bowl) (unread-activity-fact note-id.rem now.bowl) ~] ars-cards)
+    ::
+        %remote-note-wake
+      ::  MEMBER SYNC: our host says we hold no subscription to a note it lists us in.
+      ::  Watch it afresh -- a record that still says "subscribed" is a ghost. A watch
+      ::  already in flight is left alone, so a burst of wakes subscribes once.
+      =/  nt  (~(get by notes) note-id.rem)
+      ?~  nt  `state
+      ?.  =(src.bowl creator.u.nt)  `state
+      ?.  (wants-note-sub u.nt our.bowl host-status)  `state
+      ?:  =(`| (note-sub bowl note-id.rem creator.u.nt))  `state
+      :_  state
+      (note-watch-cards bowl note-id.rem creator.u.nt)
+    ::
+        %remote-member-status
+      ::  only ever the fact on a /member-check watch (+member-status-take), not a poke
+      `state
     ::
         %remote-gossip-invite
       ::  someone invited us to their gossip note (with headline)
@@ -5652,6 +6103,8 @@
         ?~  existing  ~
         ?:  =(id.u.existing target-nid)  ~
         ~[(gf-notes `update:noltbook`[%note-redirect id.u.existing target-nid])]
+      ::  history kept under an id we no longer hold is not merged back (+dm-leave)
+      =.  messages  (dm-fresh-messages target-nid notes messages)
       ::  the =? test narrows `existing` to non-null inside the value below.
       =?  state  ?&(?=(^ existing) !=(id.u.existing target-nid))
         (reconcile-dm-roots state id.u.existing target-nid install-fresh)
@@ -7044,6 +7497,8 @@
       ::  if its parent is not yet present; root install repairs children.
       ?.  =(parent.note.rem `parent-id.rem)  `state
       ?.  =(creator.note.rem src.bowl)  `state
+      ::  never a child of a note we host (see %remote-invite: a watch on ourselves)
+      ?:  =(src.bowl our.bowl)  `state
       ?.  (~(has in users.note.rem) our.bowl)  `state
       ?:  (~(has in removed.note.rem) our.bowl)  `state
       ?.  ?|  =(%group type.note.rem)  =(%notebook type.note.rem)
@@ -7315,6 +7770,9 @@
             =(`(set @p)`(sy ~[our.bowl src.bowl]) users.canonical.rem)
             !=(losing-id.rem id.canonical.rem)
         ==
+      ::  a DM we left starts empty: no history kept under its id comes back (+dm-leave)
+      =?  messages  =(%dm type.canonical.rem)
+        (dm-fresh-messages id.canonical.rem notes messages)
       =?  state  can-reconcile
         (reconcile-dm-roots state losing-id.rem id.canonical.rem canon-local)
       ::  legacy fallback (only when NOT reconciled): drop our own losing root
@@ -7443,6 +7901,9 @@
       =/  old  (~(get by notes) note-id.rem)
       ?~  old  `state
       ?.  =(src.bowl creator.u.old)  `state
+      ::  a DM has no host: its starter deleting it (older builds still send this) is that
+      ::  ship leaving. We keep our copy, writable.
+      ?:  =(%dm type.u.old)  `state
       =/  descendants=(list @ta)  (collect-all-descendants note-id.rem notes)
       =/  subtree-ids=(list @ta)  [note-id.rem descendants]
       =/  notif-upd=update:noltbook  [%note-deleted-notification note-id.rem note-name.rem]
@@ -8027,11 +8488,13 @@
       ::  only %group/%gossip notes are joinable
       ?.  ?|(=(%group type.u.old) =(%gossip type.u.old) =(%document type.u.old))
         `state
-      ::  already a member, yet asking: it lost the invite or its copy of the note, and
-      ::  used to be ignored here for good. Send the invite again; nothing changes here.
+      ::  already listed, yet asking: it lost the invite or its copy of the note. A member
+      ::  entitled to a repair (+repair-ok) gets its copy again and nothing changes here;
+      ::  any other listed ship (a gossip holder, a traffic-only listing) is a no-op.
       ?:  (~(has in users.u.old) src.bowl)
+        ?.  (repair-ok src.bowl u.old our.bowl note-members notes)  `state
         :_  state
-        (reinvite-cards src.bowl u.old notes)
+        (reinvite-cards src.bowl u.old note-members notes)
       ::  secret notes: deny silently
       ?:  =(%secret visibility.u.old)  `state
       ::  removed users cannot rejoin — tell them explicitly
@@ -9744,6 +10207,35 @@
   ::  idempotent normalization of remote-owned ordinary-DM %file/%app artifacts into
   ::  content-free references (no content read/write; nothing serveable by a noncreator).
   =/  loaded=state-83  (migrate-dm-artifacts our.bowl based)
+  ::  DMs HAVE NO HOST: drop every host mark on a DM, and any left on a note we no longer
+  ::  hold (+stale-host-marks). A DM locked by one is writable again after this load.
+  =/  unlock-ids=(list @ta)  (stale-host-marks host-status.loaded notes.loaded)
+  =.  loaded
+    =/  hs  host-status.loaded
+    =/  ids  unlock-ids
+    |-
+    ?~  ids  loaded(host-status hs)
+    $(ids t.ids, hs (~(del by hs) i.ids))
+  =/  unlock-cards=(list card)
+    (build-host-status-cards (skim unlock-ids |=(k=@ta (~(has by notes.loaded) k))) ~)
+  ::  MEMBER SYNC: watch every member note that holds no subscription and ask each of
+  ::  their hosts once which subscriptions it really holds (+resub-load-cards). A note
+  ::  watched again starts from reachable: a refusal marks it anew and starts the looks.
+  =/  resub-cards=(list card)  (resub-load-cards bowl host-status.loaded notes.loaded)
+  =/  rewatched=(list @ta)
+    %+  murn  ~(val by notes.loaded)
+    |=  n=note:noltbook
+    ^-  (unit @ta)
+    ?.  (wants-note-sub n our.bowl host-status.loaded)  ~
+    ?^  (note-sub bowl id.n creator.n)  ~
+    ?.  =(`%host-unreachable (~(get by host-status.loaded) id.n))  ~
+    `id.n
+  =.  loaded
+    =/  hs  host-status.loaded
+    =/  ids  rewatched
+    |-
+    ?~  ids  loaded(host-status hs)
+    $(ids t.ids, hs (~(del by hs) i.ids))
   ::  tell our own browser the full call list (which now includes any PRESERVED remote
   ::  cache), tell the members of every call we just ended that it is over, and ask every
   ::  remote host for its current truth. Those three are why a reload converges on both
@@ -9817,7 +10309,7 @@
     ?.  =(p /notes/cover)  ~
     ?:  =(s our.bowl)  ~
     `[%give %kick ~[/notes/cover] `s]
-  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards (ensure-data-desk bowl)) this(state loaded)]
+  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards unlock-cards resub-cards (build-host-status-cards rewatched ~) (ensure-data-desk bowl)) this(state loaded)]
 ++  on-watch
   |=  =path
   ^-  (quip card _this)
@@ -9827,6 +10319,24 @@
     ::  No backlog/initial state: results are only emitted live going forward.
     ?>  =(src.bowl our.bowl)
     `this
+  ::
+      [%repair @ ~]
+    ::  MEMBERSHIP REPAIR, pulled: a member that lost its copy of one of our notes asks
+    ::  on a watch it opened. The copy goes back on it, then the kick (+repair-facts).
+    :_  this
+    (repair-facts src.bowl i.t.path our.bowl pal-blocked note-members notes)
+  ::
+      [%note-meta @ ~]
+    ::  SNAPSHOT, second part: a remote member's one-shot ask for what its /notes
+    ::  snapshot left out (+snap-max), answered and kicked (+note-meta-facts)
+    :_  this
+    (note-meta-facts src.bowl i.t.path our.bowl now.bowl state)
+  ::
+      [%member-check ~]
+    ::  MEMBER SYNC: a member's ask, on load, for which of our notes it belongs to and
+    ::  which of those it subscribes to now -- answered and kicked (+member-status-facts)
+    :_  this
+    (member-status-facts bowl src.bowl notes)
   ::
       [%call-access ~]
     ::  PRIVATE managed-call access. Same-ship only, and deliberately with NO
@@ -10198,28 +10708,11 @@
       :~  (gf-paths ~ `update:noltbook`[%admins-updated nid ~(tap in adms)])
           (gf-paths ~ `update:noltbook`[%muted-updated nid ~(tap in mts)])
       ==
-    ::  the note's own description, for a remote member (see +note-meta-cards). DMs keep
-    ::  their own local name and icon; gossip and Cover are frozen at creation.
-    =/  meta-snapshot-cards=(list card)
-      ?:  is-local  ~
-      ?:  is-gossip-note  ~
-      ?:  =(nid %ars-rumors)  ~
-      ?~  note-for-type  ~
-      ?.  =(our.bowl creator.u.note-for-type)  ~
-      ?:  ?=(?(%dm %cover) type.u.note-for-type)  ~
-      (note-meta-cards ~ u.note-for-type)
-    ::  send the current pin snapshot so a (re)subscribing member renders the pin
-    ::  even if it missed the live %note-pin-updated fact (durable, like roles).
-    =/  pin-snapshot-cards=(list card)
-      =/  pin  (~(get by note-pins) nid)
-      ?~  pin  ~
-      ~[(gf-paths ~ `update:noltbook`[%note-pin-updated nid pin])]
-    ::  send the live "active" status snapshot for this note (unexpired only).
-    =/  active-snapshot-cards=(list card)
-      =/  a  (~(get by note-active) nid)
-      ?~  a  ~
-      ?:  (lte expires-at.u.a now.bowl)  ~
-      ~[(gf-paths ~ `update:noltbook`[%note-active-updated nid `u.a])]
+    ::  the pin, the live "active" status and artifact envelopes, so a (re)subscribing
+    ::  member renders them even if it missed the live facts (+note-extra-cards). The
+    ::  note's own description (+note-meta-cards) a remote member fetches afterwards on
+    ::  its /note-meta watch: see +snap-max.
+    =/  extra-cards=(list card)  (note-extra-cards nid now.bowl is-gossip-note state)
     ::  send join-request data to admin subscribers
     =/  jr-admin-cards=(list card)
       =/  adms=(set @p)  (fall (~(get by note-admins) nid) ~)
@@ -10231,16 +10724,6 @@
       =/  jr-list=(list [note-id=@ta ship=@p note-name=@t])
         (turn ~(tap in pending) |=(s=@p [nid s name.u.n]))
       ~[(gf-paths ~ `update:noltbook`[%join-request-list jr-list])]
-    =/  is-group-note=?
-      ?&  ?=(^ note-for-type)
-          =(%group type.u.note-for-type)
-      ==
-    =/  art-env-cards=(list card)
-      ?.  |(is-gossip-note is-group-note)  ~
-      =/  aenv-map  (fall (~(get by artifact-envelopes) nid) *(map @ta artifact-envelope:noltbook))
-      =/  aenvs  ~(val by aenv-map)
-      ?~  aenvs  ~
-      ~[(gf-paths ~ `update:noltbook`[%artifact-envelope-list nid aenvs])]
     ::  Part 11: authoritative %file reference snapshot for a LOCAL ordinary-DM open
     ::  (replacement semantics; an empty list clears any stale frontend refs).
     =/  dm-ref-snapshot-cards=(list card)
@@ -10248,8 +10731,14 @@
       ?~  note-for-type  ~
       ?.  (is-ordinary-dm u.note-for-type)  ~
       ~[(gf-paths ~ `update:noltbook`[%dm-ref-list nid (dm-refs-for-note nid dm-artifact-refs)])]
+    ?:  is-local
+      :_  this(peers new-peers)
+      :(weld init-cards ~[(gf-paths ~ pupd)] intro-cards call-cards note-role-cards extra-cards jr-admin-cards dm-ref-snapshot-cards)
+    ::  a remote ship: the essentials, then only the optional facts that still fit
+    =/  base=(list card)
+      :(weld init-cards ~[(gf-paths ~ pupd)] intro-cards call-cards note-role-cards jr-admin-cards)
     :_  this(peers new-peers)
-    :(weld init-cards ~[(gf-paths ~ pupd)] intro-cards call-cards note-role-cards meta-snapshot-cards pin-snapshot-cards active-snapshot-cards jr-admin-cards art-env-cards dm-ref-snapshot-cards)
+    (weld base (scag (sub snap-max (min snap-max (lent base))) extra-cards))
   ::
       [%http-response @ ~]
     `this
@@ -12701,6 +13190,9 @@
       ==
     ::
         %delete-note
+      ::  a DM has no host to delete it for both: deleting one is leaving it (+dm-leave)
+      ?:  (is-dm id.act notes)
+        $(vase (action-vase `action:noltbook`[%leave-note id.act]))
       ?:  (is-write-blocked id.act host-status notes our.bowl)  `this
       =/  old  (~(get by notes) id.act)
       ?~  old  `this
@@ -15238,13 +15730,10 @@
         |=  [[k=@ta v=artifact:noltbook] acc=(map @ta artifact:noltbook)]
         ?.  =(note-id.v id.act)  (~(put by acc) k v)
         acc
-      ::  dm leave: local-only cleanup, counterparty keeps their copy intact
+      ::  dm leave: local-only, counterparty keeps their copy intact (+dm-leave)
       ?:  =(%dm type.u.old)
-        =/  upd=update:noltbook  [%note-deleted id.act]
-        =/  msgs-after  (~(del by messages) id.act)
-        =/  base-cards=(list card)  ~[(gf-notes upd)]
-        :_  this(notes (~(del by notes) id.act), messages msgs-after, artifacts cleaned-arts, cleared-mentions (~(del by cleared-mentions) id.act), note-members (~(del by note-members) id.act))
-        base-cards
+        =^  cards  state  (dm-leave bowl id.act u.old cleaned-arts state)
+        [cards this]
       ::  gossip: hostless container — leaving is a LOCAL-ONLY silent drop. Never kick
       ::  members and never notify a host (there is none); just remove our own copy.
       ?:  =(%gossip type.u.old)
@@ -16019,11 +16508,10 @@
       ==
     ::
         %request-join
-      ::  requester asks host to join a note
-      ::  send remote-join-request to host
+      ::  requester asks host to join a note: the request, plus the /repair watch that
+      ::  brings a lost copy back on a flow we open (+repair-pull-cards)
       :_  this
-      :~  (rpoke /join-req/(scot %p host.act)/[note-id.act] host.act `remote:noltbook`[%remote-join-request note-id.act])
-      ==
+      (repair-pull-cards bowl host.act note-id.act)
     ::
         %approve-join
       ::  host or admin approves a pending join request — do full invite flow
@@ -16368,7 +16856,9 @@
       %noltbook-remote
     =/  rem  !<(remote:noltbook vase)
     =^  cards  state  (rem-handle bowl rem state)
-    [cards this]
+    ::  MEMBER SYNC: a member writing to one of our notes it holds no subscription for
+    ::  is told to subscribe again (+note-wake-cards)
+    [(weld cards (note-wake-cards bowl rem notes)) this]
   ==
 ::
 ++  on-arvo
@@ -16539,6 +17029,15 @@
     :~  (gf-notes upd)
         (gf-paths ~[/notes/[nid]] upd)
     ==
+  ::  MEMBER SYNC: a look at one note's subscription (+resub-step)
+  ?:  ?=([%resub-wait @ @ @ ~] wire)
+    ?.  ?=([%behn %wake *] sign-arvo)  `this
+    =/  d=(unit @ud)  (slaw %ud i.t.t.wire)
+    =/  n=(unit @ud)  (slaw %ud i.t.t.t.wire)
+    ?~  d  `this
+    ?~  n  `this
+    :_  this
+    (resub-step bowl i.t.wire u.d u.n host-status notes)
   ::  Part 9: ordinary-DM %file fetch timeout. If the pending request is still open at the
   ::  deadline, answer 503 and clear it. Late/duplicate responses after removal are no-ops;
   ::  every held Eyre request is completed at most once.
@@ -16761,6 +17260,31 @@
   ^-  (quip card _this)
   ?+  wire  (on-agent:def wire sign)
   ::
+      [%repair @ @ ~]
+    ::  the host's answer to our /repair watch (+repair-pull-cards): its invite and child
+    ::  notes, handled exactly as if they had come as its pokes. A refusal (a host without
+    ::  this code), the ack and the closing kick all end it quietly.
+    ?.  ?=(%fact -.sign)  `this
+    =^  cards  state  (repair-take bowl cage.sign state)
+    [cards this]
+  ::
+      [%note-meta @ ~]
+    ::  the host's answer to our /note-meta watch (+note-meta-pull-cards): facts of the
+    ::  note, taken exactly as on its /remote-note watch. The ack and the kick end it.
+    ?.  ?=(%fact -.sign)  `this
+    $(wire /remote-note/[i.t.wire])
+  ::
+      [%member-check @ ~]
+    ::  MEMBER SYNC: the host's answer to our load-time /member-check (+member-status-take).
+    ::  A host without this code refuses the watch; that, the ack and the kick end it quietly.
+    ?.  ?=(%fact -.sign)  `this
+    :_  this
+    (member-status-take bowl cage.sign host-status notes)
+  ::
+      [%note-wake @ @ ~]
+    ::  our %remote-note-wake to a member: an older member refuses it, and that is fine
+    `this
+  ::
       [%host-probe @ @ ~]
     ::  ephemeral host-reachability probe. Watch-ack flips host-status
     ::  and clears the pending check; %leave to immediately tear down the
@@ -16778,15 +17302,18 @@
       ?~  p.sign
         ::  reachable
         =?  host-checks  match  (~(del by host-checks) nid)
+        ::  MEMBER SYNC: the host answered, so a missing subscription is taken up now
+        =/  resub=(list card)  (resub-now-cards bowl nid host-status notes)
         ?:  =(`%host-unreachable (~(get by host-status) nid))
           =.  host-status  (~(del by host-status) nid)
           =/  upd=update:noltbook  [%note-host-status nid ~]
           :_  this
-          :~  leave-card
+          :*  leave-card
               (gf-notes upd)
               (gf-paths ~[/notes/[nid]] upd)
+              resub
           ==
-        :_  this  ~[leave-card]
+        :_  this  [leave-card resub]
       ::  watch failed
       ~&  [%host-probe-failed nid u.p.sign]
       =?  host-checks  match  (~(del by host-checks) nid)
@@ -17079,7 +17606,12 @@
         (call-local-cards snap)
       ::
           %message-list
-        ::  initial sync: store messages and artifacts locally
+        ::  initial sync: store messages and artifacts locally -- never for a note we do
+        ::  not hold, and never for a DM. A DM's messages arrive one by one by poke, and a
+        ::  snapshot is what would hand a ship that LEFT the conversation its old history
+        ::  back when the conversation starts again (+dm-leave).
+        ?.  (~(has by notes) nid)  `this
+        ?:  (is-dm nid notes)  `this
         =.  messages  (~(put by messages) nid messages.upd)
         =.  artifacts
           %-  ~(gas by artifacts)
@@ -17448,7 +17980,12 @@
       ?~  note  `this
       ?.  =(our.bowl creator.u.note)
         :_  this
-        ~[[%pass wire %agent [creator.u.note %noltbook] %watch /notes/[nid]]]
+        ::  MEMBER SYNC: after 30 seconds, not at once -- a host that just kicked us is
+        ::  often clogged or restarting -- and looked after until it holds (+resub-step).
+        ::  A DM watches again straight away, as before.
+        ?:  =(%dm type.u.note)
+          ~[[%pass wire %agent [creator.u.note %noltbook] %watch /notes/[nid]]]
+        ~[(resub-wait-card nid 30 0 now.bowl)]
       `this
     ::
         %watch-ack
@@ -17465,22 +18002,30 @@
           :+  /prof-out/(scot %p src.bowl)
             src.bowl
           `remote:noltbook`[%remote-profile our.bowl (fall (~(get by profiles) our.bowl) *profile:noltbook)]
-        ?.  was-unreach  [~[prof-card] this]
+        ::  and ask for the rest of the snapshot, which the host keeps short (+snap-max)
+        =/  meta-pull=(list card)  (note-meta-pull-cards bowl nid src.bowl notes)
+        ?.  was-unreach  [[prof-card meta-pull] this]
         =.  host-status  (~(del by host-status) nid)
         =/  hu=update:noltbook  [%note-host-status nid ~]
         :_  this
-        :~  prof-card
+        :*  prof-card
             (gf-notes hu)
             (gf-paths ~[/notes/[nid]] hu)
+            meta-pull
         ==
       ~&  [%remote-note-watch-failed nid u.p.sign]
       ?:  (is-host-deleted nid host-status)  `this
+      ::  never on a DM: the other ship left it, and it has no host (+stale-host-marks)
+      ?:  (is-dm nid notes)  `this
       ?:  =(`%host-unreachable (~(get by host-status) nid))  `this
       =.  host-status  (~(put by host-status) nid %host-unreachable)
       =/  hu=update:noltbook  [%note-host-status nid `%host-unreachable]
       :_  this
       :~  (gf-notes hu)
           (gf-paths ~[/notes/[nid]] hu)
+          ::  MEMBER SYNC: never one try. The note first turning unreachable starts the
+          ::  looks; a refusal during them finds it already marked and starts no more.
+          (resub-wait-card nid 60 0 now.bowl)
       ==
     ==
   ::
