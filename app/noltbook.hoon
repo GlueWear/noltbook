@@ -4726,8 +4726,9 @@
   ?^  (note-sub bowl nid creator.u.nt)  ~
   ~[[%pass /remote-note/[nid] %agent [creator.u.nt %noltbook] %watch /notes/[nid]]]
 ::  resub-load-cards: on load, watch every member note that holds no subscription, and
-::  ask each of their hosts once which subscriptions it really holds (/member-check;
-::  one still in flight from an earlier load is left to Ames)
+::  ask each of their hosts once which subscriptions it really holds and how far its
+::  member lists have got (/member-check/rev, or plain /member-check from a host on the
+::  build before; one still in flight from an earlier load is left to Ames)
 ++  resub-load-cards
   |=  [=bowl:gall hs=(map @ta ?(%host-deleted %host-unreachable)) nmap=(map @ta note:noltbook)]
   ^-  (list card)
@@ -4744,52 +4745,72 @@
     %+  murn  hosts
     |=  h=@p
     ^-  (unit card)
-    =/  =wire  /member-check/(scot %p h)
+    =/  =wire  /member-check-rev/(scot %p h)
     ?:  (~(has by wex.bowl) [wire h %noltbook])  ~
-    `[%pass wire %agent [h %noltbook] %watch /member-check]
+    `[%pass wire %agent [h %noltbook] %watch /member-check/rev]
   (weld watches checks)
-::  member-status-facts: on-watch's answer to a member's /member-check -- every note we
-::  host that lists it, and whether it subscribes to it right now -- then the kick
-++  member-status-facts
-  |=  [=bowl:gall who=@p nmap=(map @ta note:noltbook)]
-  ^-  (list card)
+::  member-rows: every note we host that lists `who`, whether it subscribes to it right
+::  now, and the note's member-list revision
+++  member-rows
+  |=  [=bowl:gall who=@p nmap=(map @ta note:noltbook) revs=(map @ta @ud)]
+  ^-  (list [note-id=@ta subscribed=? rev=@ud])
   =/  subs=(set path)
     %-  silt
     %+  murn  ~(val by sup.bowl)
     |=([s=ship p=path] ?.(=(s who) ~ `p))
-  =/  rows=(list [note-id=@ta subscribed=?])
-    %+  murn  ~(val by nmap)
-    |=  n=note:noltbook
-    ^-  (unit [note-id=@ta subscribed=?])
-    ?.  =(our.bowl creator.n)  ~
-    ?.  ?=(?(%group %notebook %document) type.n)  ~
-    ?.  (~(has in users.n) who)  ~
-    ?:  (~(has in removed.n) who)  ~
-    `[id.n (~(has in subs) /notes/[id.n])]
-  :~  [%give %fact ~ %noltbook-remote !>(`remote:noltbook`[%remote-member-status rows])]
+  %+  murn  ~(val by nmap)
+  |=  n=note:noltbook
+  ^-  (unit [note-id=@ta subscribed=? rev=@ud])
+  ?.  =(our.bowl creator.n)  ~
+  ?.  ?=(?(%group %notebook %document) type.n)  ~
+  ?.  (~(has in users.n) who)  ~
+  ?:  (~(has in removed.n) who)  ~
+  `[id.n (~(has in subs) /notes/[id.n]) (member-rev-of id.n revs)]
+::  member-status-facts: on-watch's answer to a member's check, then the kick. On
+::  /member-check/rev the rows carry the member-list revision; plain /member-check is
+::  the older answer, kept for members on the build before.
+++  member-status-facts
+  |=  [=bowl:gall who=@p nmap=(map @ta note:noltbook) revs=(map @ta @ud) with-rev=?]
+  ^-  (list card)
+  =/  rows  (member-rows bowl who nmap revs)
+  =/  rem=remote:noltbook
+    ?:  with-rev  [%remote-member-revs rows]
+    [%remote-member-status (turn rows |=([n=@ta s=? *] [n s]))]
+  :~  [%give %fact ~ %noltbook-remote !>(rem)]
       [%give %kick ~ ~]
   ==
-::  member-status-take: the host's answer to our /member-check. A note it says we hold
-::  no subscription to, while our record says we do, is a ghost: leave it and watch
-::  afresh. One with none at all: watch. One still in flight: Ames has it.
+::  member-status-take: the host's answer to our check. A note it says we hold no
+::  subscription to, while our record says we do, is a ghost: leave it and watch afresh.
+::  One with none at all: watch. One still in flight: Ames has it. A subscription both
+::  sides agree on, whose member list is behind the host's revision -- one that came
+::  back before it could fetch its list -- fetches the list now (+note-meta-pull-cards).
 ++  member-status-take
   |=  $:  =bowl:gall  =cage
           hs=(map @ta ?(%host-deleted %host-unreachable))
           nmap=(map @ta note:noltbook)
+          revs=(map @ta @ud)
       ==
   ^-  (list card)
   ?.  =(%noltbook-remote p.cage)  ~
   =/  rem  !<(remote:noltbook q.cage)
-  ?.  ?=(%remote-member-status -.rem)  ~
+  =/  rows=(list [nid=@ta subscribed=? rev=(unit @ud)])
+    ?+  -.rem  ~
+      %remote-member-status  (turn notes.rem |=([n=@ta s=?] [n s ~]))
+      %remote-member-revs    (turn notes.rem |=([n=@ta s=? r=@ud] [n s `r]))
+    ==
   %-  zing
-  %+  turn  notes.rem
-  |=  [nid=@ta subscribed=?]
+  %+  turn  rows
+  |=  [nid=@ta subscribed=? rev=(unit @ud)]
   ^-  (list card)
-  ?:  subscribed  ~
   =/  nt=(unit note:noltbook)  (~(get by nmap) nid)
   ?~  nt  ~
   ?.  =(src.bowl creator.u.nt)  ~
   ?.  (wants-note-sub u.nt our.bowl hs)  ~
+  ?:  subscribed
+    ?~  rev  ~
+    ?.  =(`& (note-sub bowl nid creator.u.nt))  ~
+    ?:  (gte (member-rev-of nid revs) u.rev)  ~
+    (note-meta-pull-cards bowl nid creator.u.nt nmap)
   ?:  =(`| (note-sub bowl nid creator.u.nt))  ~
   (note-watch-cards bowl nid creator.u.nt)
 ::  note-wake-cards: a member wrote to a note we host (a message, an edit, a delete)
@@ -6022,6 +6043,10 @@
     ::
         %remote-member-status
       ::  only ever the fact on a /member-check watch (+member-status-take), not a poke
+      `state
+    ::
+        %remote-member-revs
+      ::  only ever the fact on a /member-check/rev watch (+member-status-take)
       `state
     ::
         %remote-gossip-invite
@@ -10336,7 +10361,13 @@
     ::  MEMBER SYNC: a member's ask, on load, for which of our notes it belongs to and
     ::  which of those it subscribes to now -- answered and kicked (+member-status-facts)
     :_  this
-    (member-status-facts bowl src.bowl notes)
+    (member-status-facts bowl src.bowl notes member-revs |)
+  ::
+      [%member-check %rev ~]
+    ::  the same, with each note's member-list revision, so a member whose list is behind
+    ::  fetches it (+member-status-take)
+    :_  this
+    (member-status-facts bowl src.bowl notes member-revs &)
   ::
       [%call-access ~]
     ::  PRIVATE managed-call access. Same-ship only, and deliberately with NO
@@ -17279,7 +17310,24 @@
     ::  A host without this code refuses the watch; that, the ack and the kick end it quietly.
     ?.  ?=(%fact -.sign)  `this
     :_  this
-    (member-status-take bowl cage.sign host-status notes)
+    (member-status-take bowl cage.sign host-status notes member-revs)
+  ::
+      [%member-check-rev @ ~]
+    ::  the host's answer to our load-time /member-check/rev (+member-status-take). A
+    ::  host on the build before has no such path: ask it the older way instead.
+    ?+  -.sign  `this
+        %fact
+      :_  this
+      (member-status-take bowl cage.sign host-status notes member-revs)
+    ::
+        %watch-ack
+      ?~  p.sign  `this
+      ::  (not =wire: in on-agent `wire` is the sign's wire, not the mold)
+      =/  old-check=path  /member-check/(scot %p src.bowl)
+      ?:  (~(has by wex.bowl) [old-check src.bowl %noltbook])  `this
+      :_  this
+      ~[[%pass old-check %agent [src.bowl %noltbook] %watch /member-check]]
+    ==
   ::
       [%note-wake @ @ ~]
     ::  our %remote-note-wake to a member: an older member refuses it, and that is fine
