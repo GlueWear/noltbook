@@ -4074,7 +4074,9 @@
 ::  fail-safe readiness check if an existing desk is incomplete.
 ::  build-stamp: read the build marker out of the index.html this ship actually serves.
 ::  Reading the served file rather than a side-file means the two can never disagree.
-::  The marker lives in <head>, so a short prefix is scanned -- never the whole ~700KB.
+::  The marker lives in <head>, so only its first 600 bytes are scanned. They are cut
+::  from the cord BEFORE +trip: trip first would build a list of the whole page (about
+::  3MB, millions of cells) on every /notes subscribe, only for scag to throw it away.
 ++  build-stamp
   |=  =bowl:gall
   ^-  @t
@@ -4085,7 +4087,7 @@
         /lib/noltbook/index/html
     ==
   ?.  .^(? %cu pax)  ''
-  =/  head=tape  (scag 600 (trip .^(@t %cx pax)))
+  =/  head=tape  (trip (end [3 600] .^(@t %cx pax)))
   =/  key=tape   "nb-build\" content=\""
   =/  i  (find key head)
   ?~  i  ''
