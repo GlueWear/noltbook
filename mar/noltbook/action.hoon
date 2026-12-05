@@ -632,6 +632,22 @@
       =/  op-nd  (need (~(get by d) 'op'))
       ?>  ?=([%s *] op-nd)
       [%call-mod `@ta`p.nid-nd (slav %p p.ship-nd) `@tas`p.op-nd]
+    ::  mesh-scry {noteId, author, eid, hash, cancel}
+    ?:  =('mesh-scry' tag)
+      =/  nid-nd  (need (~(get by d) 'noteId'))
+      ?>  ?=([%s *] nid-nd)
+      =/  au-nd  (need (~(get by d) 'author'))
+      ?>  ?=([%s *] au-nd)
+      =/  eid-nd  (need (~(get by d) 'eid'))
+      ?>  ?=([%s *] eid-nd)
+      =/  h-nd  (need (~(get by d) 'hash'))
+      ?>  ?=([%s *] h-nd)
+      =/  c-raw  (~(get by d) 'cancel')
+      =/  cancel=?
+        ?~  c-raw  |
+        ?.  ?=([%b *] u.c-raw)  |
+        p.u.c-raw
+      [%mesh-scry `@ta`p.nid-nd (slav %p p.au-nd) (slav %uv p.eid-nd) (slav %uv p.h-nd) cancel]
     ::  fetch-cover-msg
     ?:  =('fetch-cover-msg' tag)
       =/  nid-nd  (~(get by d) 'noteId')

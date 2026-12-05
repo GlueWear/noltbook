@@ -29,6 +29,7 @@
       state-1
       state-2
       state-3
+      state-4
   ==
 ::  The %0 shapes, kept ONLY so old state can be read and discarded. The log
 ::  and last-health are bounded diagnostics, never durable data, so dropping
@@ -116,6 +117,47 @@
       ::  Safe outcome only; never contains the submitted key.
       last-config=(unit config-result:nc)
   ==
++$  state-4
+  $:  %4
+      broker=@p
+      mode=service-mode:nc
+      gateway-base=@t
+      gateway-key=@t
+      outbox=(map [@p @ud] pend)
+      pending=(map [@p @ud] pend)
+      log=(list safe-row:nc)
+      last-health=(unit health:nc)
+      last-health-req=(unit @ud)
+      sfu-gate=?
+      last-config=(unit config-result:nc)
+      ::  the lanes every request and answer travels on (LANES below)
+      =pools
+  ==
+::  LANES. A request used to go out on a wire of its own (/ask/<req>) and so did
+::  its answer (/ans/~ship/<req>). Gall never closes the Ames flow a poke used,
+::  so every call request left one flow open for good on the asking ship and one
+::  on the broker: 85,435 on ~nolset by 2026-12-01, 98.6% of the flows it had
+::  opened, and nothing on a 408 kernel can remove them.
+::
+::  Now each [direction ship] pair keeps a small pool of numbered lanes,
+::  /lane/ask/~broker/<n> and /lane/ans/~ship/<n>, and +lane-route puts each
+::  event's messages on a lane with nothing in flight. Only the sender ever sees
+::  a wire, so the other ship, Glurff and older builds see no change at all.
+::
+::  Not one fixed wire per ship: one message that is never acknowledged (a
+::  wedged flow, as on ~natlut) would then hold up every later one behind it. A
+::  lane with a message in flight is not reused while another can be had, and a
+::  lane that stays stuck while the same ship acknowledges our other lanes is
+::  retired after +lane-stale. A retired lane costs one flow, as every request
+::  did before. A ship that is simply offline acknowledges nothing, so nothing
+::  is retired and the pool stays at +lane-cap.
+::
+::  lane: n messages in flight; since, its last progress (going busy, or an
+::  ack); seen, the first time the ship acknowledged another lane while this one
+::  waited.
++$  lane   [n=@ud since=@da seen=(unit @da)]
++$  pool   [next=@ud lanes=(map @ud lane)]
++$  pools  (map [?(%ask %ans) @p] pool)
 +$  card  card:agent:gall
 ::  access-raw: the flat tuple +ot yields for a credential-bearing answer.
 ::  Named here because a multi-line $: cannot be written inline as the type
@@ -196,9 +238,98 @@
   ?:  =(e 'ticket-quota-host')  `%ticket-host
   ?:  =(e 'command-cap')        `%command
   ~
+::
+::  +lane-cap: lanes a pool may hold. At the cap, a new message joins the lane
+::  with the fewest in flight. +lane-stale: how long a lane may wait after the
+::  ship has acknowledged another one before it is retired.
+++  lane-cap    8
+++  lane-stale  ~m10
+::
+::  +pool-pick: retire stuck lanes, then the lowest idle lane, else a new lane
+::  while under the cap, else the least loaded one.
+++  pool-pick
+  |=  [p=pool now=@da]
+  ^-  [@ud pool]
+  =.  lanes.p
+    %-  ~(rep by lanes.p)
+    |=  [[s=@ud l=lane] acc=(map @ud lane)]
+    ?:  ?&  (gth n.l 0)
+            ?=(^ seen.l)
+            (gte now (add u.seen.l lane-stale))
+        ==
+      acc
+    (~(put by acc) s l)
+  =/  idle=(list @ud)
+    %+  sort
+      %+  murn  ~(tap by lanes.p)
+      |=([s=@ud l=lane] ?.(=(0 n.l) ~ `s))
+    lth
+  ?^  idle  [i.idle p]
+  ?:  (lth ~(wyt by lanes.p) lane-cap)
+    [next.p p(next +(next.p), lanes (~(put by lanes.p) next.p [0 now ~]))]
+  =/  load=(list [s=@ud l=lane])
+    %+  sort  ~(tap by lanes.p)
+    |=  [a=[s=@ud l=lane] b=[s=@ud l=lane]]
+    ?:  =(n.l.a n.l.b)  (lth s.a s.b)
+    (lth n.l.a n.l.b)
+  ?~  load
+    [next.p p(next +(next.p), lanes (~(put by lanes.p) next.p [0 now ~]))]
+  [s.i.load p]
+::
+::  +pool-add: one more message in flight on lane s
+++  pool-add
+  |=  [p=pool s=@ud now=@da]
+  ^-  pool
+  =/  l=lane  (~(gut by lanes.p) s [0 now ~])
+  =/  nl=lane  ?:(=(0 n.l) [1 now ~] l(n +(n.l)))
+  p(lanes (~(put by lanes.p) s nl))
+::
+::  +pool-ack: lane s heard back (an ack or a nack). It is evidence the ship
+::  is reachable, so every other lane still waiting starts its stale clock.
+::  An ack on a retired lane frees nothing but still counts as evidence.
+++  pool-ack
+  |=  [p=pool s=@ud now=@da]
+  ^-  pool
+  =.  lanes.p
+    %-  ~(urn by lanes.p)
+    |=  [k=@ud l=lane]
+    ^-  lane
+    ?:  =(k s)  l
+    ?.  &((gth n.l 0) ?=(~ seen.l))  l
+    l(seen `now)
+  =/  l  (~(get by lanes.p) s)
+  ?~  l  p
+  p(lanes (~(put by lanes.p) s [?:(=(0 n.u.l) 0 (dec n.u.l)) now ~]))
+::
+::  +lane-route: give every /lane/<dir>/<ship> poke in one event's cards its
+::  lane. All of one event's messages to one ship share a lane, so messages
+::  that must arrive in order (a %call-fail-detail and its %call-fail) do.
+::  Anything else passes through untouched.
+++  lane-route
+  |=  [cards=(list card) ps=pools now=@da]
+  ^-  [(list card) pools]
+  =|  out=(list card)
+  =|  got=(map [?(%ask %ans) @p] @ud)
+  |-  ^-  [(list card) pools]
+  ?~  cards  [(flop out) ps]
+  =/  c=card  i.cards
+  ?.  ?=([%pass [%lane ?(%ask %ans) @ ~] *] c)
+    $(cards t.cards, out [c out])
+  =/  key=[?(%ask %ans) @p]  [i.t.p.c (slav %p i.t.t.p.c)]
+  =/  pl=pool  (~(gut by ps) key *pool)
+  =/  had=(unit @ud)  (~(get by got) key)
+  =^  s=@ud  pl
+    ?^  had  [u.had pl]
+    (pool-pick pl now)
+  %=  $
+    cards  t.cards
+    out    [[%pass (weld `path`p.c /(scot %ud s)) q.c] out]
+    ps     (~(put by ps) key (pool-add pl s now))
+    got    (~(put by got) key s)
+  ==
 --
 %-  agent:dbug
-=|  state-3
+=|  state-4
 =*  state  -
 ^-  agent:gall
 =<
@@ -211,7 +342,7 @@
   ::  Production default: a newly installed ship uses the managed SFU path.
   ::  Push the mode immediately so %noltbook cannot remain on its bunted mesh
   ::  value until the next %noltbook-calls reload.
-  :_  this(state [%3 default-broker:nc %managed default-gateway-base:nc '' ~ ~ ~ ~ ~ %.y ~])
+  :_  this(state [%4 default-broker:nc %managed default-gateway-base:nc '' ~ ~ ~ ~ ~ %.y ~ ~])
   ~[(mode-card:hc %.y)]
 ++  on-save  !>(state)
 ++  on-load
@@ -223,19 +354,29 @@
     ::  %0 diagnostics are dropped; the pend shape also changed, so in-flight
     ::  requests are dropped with them. Configuration and the gateway key are
     ::  the only things worth carrying forward.
-    %0  `this(state [%3 broker.old mode.old default-gateway-base:nc gateway-key.old ~ ~ ~ ~ ~ %.n ~])
-    %1  `this(state [%3 broker.old mode.old default-gateway-base:nc gateway-key.old ~ ~ log.old last-health.old ~ %.n ~])
+    %0  `this(state [%4 broker.old mode.old default-gateway-base:nc gateway-key.old ~ ~ ~ ~ ~ %.n ~ ~])
+    %1  `this(state [%4 broker.old mode.old default-gateway-base:nc gateway-key.old ~ ~ log.old last-health.old ~ %.n ~ ~])
     ::  re-push the mode on every load: that is what stops %noltbook's
     ::  cached copy drifting after either agent restarts.
-    %2  :_  this(state [%3 broker.old mode.old default-gateway-base:nc gateway-key.old outbox.old pending.old log.old last-health.old ~ sfu-gate.old ~])
+    %2  :_  this(state [%4 broker.old mode.old default-gateway-base:nc gateway-key.old outbox.old pending.old log.old last-health.old ~ sfu-gate.old ~ ~])
         ~[(mode-card:hc sfu-gate.old)]
-    %3  :_  this(state old)
+    ::  %3 -> %4 adds the lane pools, empty. Requests still in flight on the old
+    ::  per-request wires finish there; their acks need nothing (+on-agent).
+    %3  :_  this(state [%4 broker.old mode.old gateway-base.old gateway-key.old outbox.old pending.old log.old last-health.old last-health-req.old sfu-gate.old last-config.old ~])
+        ~[(mode-card:hc sfu-gate.old)]
+    %4  :_  this(state old)
         ~[(mode-card:hc sfu-gate.old)]
   ==
 ::
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
+  ::  LANES: every return below passes through here, where its requests and
+  ::  answers get their lanes (+lane-route)
+  =;  res=(quip card _this)
+    =/  lr  (lane-route -.res pools.state now.bowl)
+    =/  nt=_this  +.res
+    [-.lr nt(pools.state +.lr)]
   ?+    mark  (on-poke:def mark vase)
   ::
   ::  LOCAL actions only. The mark has no +json grab, so Eyre cannot
@@ -546,6 +687,11 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ::  LANES: as in +on-poke, every answer below gets its lane here
+  =;  res=(quip card _this)
+    =/  lr  (lane-route -.res pools.state now.bowl)
+    =/  nt=_this  +.res
+    [-.lr nt(pools.state +.lr)]
   ::  readiness probe leg
   ?:  ?=([%gwr @ @ ~] wire)
     ?.  ?=([%iris %http-response *] sign-arvo)  `this
@@ -622,9 +768,9 @@
       (ot ~[['error' so]])
     =/  cat=call-error:nc  ?~(ez %malformed (err-of `@t`u.ez))
     ::  For %quota, also send WHICH limit, from a closed vocabulary. It goes
-    ::  FIRST: answer uses one wire per [who req], so Ames delivers the two in
-    ::  order and the requester still holds its pending record when the detail
-    ::  arrives. Every other failure is unchanged.
+    ::  FIRST: both leave in this one event, so +lane-route puts them on one lane,
+    ::  Ames delivers the two in order, and the requester still holds its pending
+    ::  record when the detail arrives. Every other failure is unchanged.
     =/  qd=(unit quota-detail:nc)  ?~(ez ~ (quota-detail-of `@t`u.ez))
     :_  this
     ?~  qd  ~[(fail-to:hc who req cat)]
@@ -649,8 +795,15 @@
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
   ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
-  ::  a nacked poke is a bounded failure: no retry, no storm.
-  `this
+  ::  a nacked poke is a bounded failure: no retry, no storm. Ack or nack, it
+  ::  frees its lane (+pool-ack). An ack on an old per-request wire (/ask/<req>,
+  ::  /ans/~ship/<req>, sent before %4) needs nothing.
+  ?.  ?=([%lane ?(%ask %ans) @ @ ~] wire)  `this
+  =/  key=[?(%ask %ans) @p]  [i.t.wire (slav %p i.t.t.wire)]
+  =/  pl  (~(get by pools.state) key)
+  ?~  pl  `this
+  =/  np=pool  (pool-ack u.pl (slav %ud i.t.t.t.wire) now.bowl)
+  `this(pools.state (~(put by pools.state) key np))
 ::
 ++  on-watch  |=(=path ?>(=(src.bowl our.bowl) `this))
 ::
@@ -682,11 +835,15 @@
 ::  +ask: send one request to the configured broker. When this ship IS the
 ::  broker the poke is to ourselves, which Gall delivers normally and which
 ::  still arrives with src.bowl == our.bowl.
+::
+::  +ask and +answer leave the lane number off the wire: +lane-route adds it as
+::  the card leaves +on-poke or +on-arvo. A card that ever skipped that would
+::  still work, on one fixed wire per ship.
 ++  ask
   |=  [req=@ud op=@tas room=@tas who=(unit @p) ttl=@ud return=(unit @tas) context=ctx:nc]
   ^-  card
   =/  rem=remote:nc  [%call-request req op room who ttl context]
-  :*  %pass  /ask/(scot %ud req)
+  :*  %pass  /lane/ask/(scot %p broker.state)
       %agent  [broker.state %noltbook-calls]
       %poke  %noltbook-calls-remote  !>(rem)
   ==
@@ -694,7 +851,7 @@
 ++  answer
   |=  [who=@p req=@ud rem=remote:nc]
   ^-  card
-  :*  %pass  /ans/(scot %p who)/(scot %ud req)
+  :*  %pass  /lane/ans/(scot %p who)
       %agent  [who %noltbook-calls]
       %poke  %noltbook-calls-remote  !>(rem)
   ==

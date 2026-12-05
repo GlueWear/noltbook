@@ -3,7 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="nb-build" content="pntjs64ebn">
+<script>
+/* Phones only: let the on-screen keyboard SHRINK the page instead of sliding the whole
+   full-height layout up underneath it (Android Chrome's default). Same query as
+   PHONE_MQ and the CSS phone block, evaluated once before first layout, so a tablet
+   never gets it: there a keyboard-shortened landscape window would otherwise satisfy
+   the phone query and flip the layout mid-typing. */
+(function(){try{if(window.matchMedia&&matchMedia('(max-width:599.98px) and (pointer:coarse),(max-height:500px) and (orientation:landscape) and (pointer:coarse)').matches){var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content',m.getAttribute('content')+', interactive-widget=resizes-content')}}catch(e){}})();
+</script>
+<meta name="nb-build" content="lucu1ncgn6">
 <title>NOLTBOOK</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20355.9%20355.9%22%20width=%22355.9%22%20height=%22355.9%22%3E%3Cg%20fill=%22%23ffffff%22%20transform=%22translate(-10.9901536%2036.4439936)%20scale(1.06235712)%22%3E%3Cpolygon%20points=%2266%20159.5%2066%2021.2%20204.3%2021.2%20204.3%2080.8%20204.3%20112.5%20204.3%20159.5%20160.7%20159.5%20160.7%20180.7%20225.5%20180.7%20225.5%20112.5%20225.5%2080.8%20225.5%200%2044.8%200%2044.8%20180.7%20121%20180.7%20121%20159.5%2066%20159.5%22/%3E%3Cpolygon%20points=%22234.7%2085.7%20234.7%20106.9%20289.8%20106.9%20289.8%20245.3%20151.4%20245.3%20151.4%20186.8%20151.4%20180.7%20151.4%20159.5%20151.4%20155.1%20151.4%20106.9%20195%20106.9%20195%2085.7%20130.2%2085.7%20130.2%20151.8%20130.2%20159.5%20130.2%20180.7%20130.2%20183.5%20130.2%20266.4%20310.9%20266.4%20310.9%2085.7%20234.7%2085.7%22/%3E%3C/g%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -369,6 +377,27 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
 .chat-input-wrap:focus-within{border-color:var(--text-muted)}
 .send-btn{font-family:var(--font);font-size:.8rem;padding:.4rem .9rem;background:transparent;border:1px solid #ffaa00;color:#ffaa00;cursor:pointer;white-space:nowrap;flex-shrink:0}
 .send-btn:hover{background:rgba(255,170,0,.15)}
+.send-btn .send-icon{display:none;width:20px;height:20px}
+/* Cover / gossip: a post whose text is still on its way holds its place as a placeholder */
+.msg-ph .msg-ph-line{height:.85rem;width:min(18rem,70%);margin-top:.4rem;border-radius:3px;
+  background:linear-gradient(90deg,var(--bg2) 0%,#333 50%,var(--bg2) 100%);background-size:200% 100%;
+  animation:nbPh 1.4s linear infinite}
+@keyframes nbPh{from{background-position:200% 0}to{background-position:-200% 0}}
+/* loading screen: covers the app until the note list, the first screen and the pictures on
+   it are ready (5 s cap) */
+.nb-splash{position:fixed;inset:0;z-index:20000;background:var(--bg);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1rem;transition:opacity .25s ease}
+.nb-splash.gone{opacity:0;pointer-events:none}
+.nb-splash-mark{font-family:var(--font);font-size:1.5rem;letter-spacing:.3em;color:#ffaa00;padding-left:.3em}
+.nb-splash-bar{width:120px;height:2px;background:linear-gradient(90deg,transparent,#ffaa00,transparent);
+  background-size:200% 100%;animation:nbPh 3s linear infinite}
+/* Cover/gossip open: the same bar over the message area only, until the first posts and
+   their pictures are in (2 s cap). It fades in after 150 ms, so an open that is ready by
+   then never shows it. Clicks pass through: it never holds input. */
+.chat-veil{position:absolute;z-index:5;background:var(--bg);display:none;align-items:center;justify-content:center;pointer-events:none}
+.chat-veil.on{display:flex;animation:nbVeilIn .15s ease .15s both}
+@keyframes nbVeilIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.msg-ph .msg-ph-line,.nb-splash-bar{animation:none}.nb-splash{transition:none}.chat-veil.on{animation:nbVeilIn 0s linear .15s both}}
 .artifact-panel{width:0;border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;transition:width .2s;flex-shrink:0}
 .artifact-panel.open{width:360px}
 .artifact-header{display:flex;align-items:center;justify-content:space-between;padding:0 .75rem;height:42px;border-bottom:1px solid var(--border);flex-shrink:0}
@@ -636,44 +665,213 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
 .embedded-app-body{min-height:0;flex:1;display:flex}
 .embedded-app-body .plugin-frame-host{flex:1;border:0;min-height:0}
 .embedded-app-body .plugin-frame-host iframe{height:100%!important}
-/* ===== STAGE VIEW: one running surface fills the window between the stage bar on top and,
-   in a call, the call controls along the bottom. Everything else stays where it is beneath.
-   --stage-top/--stage-bottom/--stage-right are measured by stageLayout(). ===== */
-.stage-bar{position:fixed;top:0;left:0;right:0;z-index:10010;display:flex;align-items:center;gap:.5rem;
-  padding:calc(.3rem + env(safe-area-inset-top,0px)) .6rem .3rem;background:var(--bg);border-bottom:1px solid var(--border);
-  font-family:var(--font);min-height:38px;box-sizing:border-box}
-.stage-bar[hidden],.stage-layer[hidden]{display:none}
-.stage-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.82rem}
-.stage-hint{flex:2;min-width:0;color:var(--text-dim);font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stage-btn{font-family:var(--font);font-size:.68rem;min-width:30px;padding:.28rem .58rem;border:1px solid var(--border2);background:transparent;color:var(--text-dim);cursor:pointer}
-.stage-btn:hover,.stage-btn.on{border-color:var(--amber);color:var(--amber)}
-.stage-btn[hidden]{display:none}
-.stage-layer{position:fixed;top:var(--stage-top,38px);left:0;right:var(--stage-right,0px);bottom:var(--stage-bottom,0px);
-  z-index:1185;background:var(--bg);display:flex}
+/* ===== SYMBOLS (2026-12-02): the call's controls carry a symbol instead of a word
+   (NBI in the script) -- microphone, camera, screen, videos, admin, recording, settings,
+   and call / join / leave -- and so does STAGE. Every other button keeps its word. The symbol sits in the
+   middle of the button the button always was; its words are the tooltip. ===== */
+.icon-btn>.nbi{display:block;width:16px;height:16px;margin:0 auto;flex:none;pointer-events:none}
+.icon-btn[hidden]{display:none!important}
+.icon-btn>.nbi-txt{font-size:.66rem;letter-spacing:.04em;white-space:nowrap;pointer-events:none}
+.call-ctrl-btn.icon-btn{min-width:34px;height:30px;padding:0 .45rem}
+#callRecBtn.icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:.3rem}
+#callRecBtn.icon-btn>.nbi{margin:0}
+.call-btn.icon-btn{min-width:0;width:34px;height:28px;padding:0}
+/* ===== STAGE VIEW (2026-12-02, after Glurff): one running surface fills the window
+   BETWEEN two gray bars -- the top bar (the note, CONTACTS, DMS; the app, our name, the
+   call button) and the bottom bar (CHAT, the call) -- never under them. The room they take
+   is measured where they actually are by stageLayout() into --stage-top / --stage-bottom.
+   The chat opens OVER the stage from the left and the call's videos from the right:
+   neither squeezes what is on it. Black all round. ===== */
+html.stage-on body::after{content:'';position:fixed;inset:0;z-index:1180;background:#000}
+.stage-layer{position:fixed;top:var(--stage-top,0px);left:0;right:0;bottom:var(--stage-bottom,0px);
+  z-index:1185;background:#000;display:flex}
+.stage-layer[hidden]{display:none}
 .stage-surface{flex:1;display:flex;min-width:0;min-height:0}
 .stage-surface>iframe{flex:1;width:100%!important;height:100%!important;border:0}
 .stage-placeholder{display:flex;align-items:center;justify-content:center;gap:.75rem;min-height:120px;width:100%;
   color:var(--text-dim);font-size:.8rem;border:1px dashed var(--border2)}
-.stage-placeholder button,.stage-open-btn{font-family:var(--font);font-size:.68rem;padding:.2rem .5rem;border:1px solid var(--border2);background:transparent;color:var(--text-dim);cursor:pointer}
-.stage-placeholder button:hover,.stage-open-btn:hover{border-color:var(--amber);color:var(--amber)}
-.stage-open-btn{margin-left:.5rem}
-/* the app window from the app list, made full size */
-.embedded-app-overlay.staged{inset:var(--stage-top,38px) var(--stage-right,0px) var(--stage-bottom,0px) 0;padding:0;background:var(--bg);z-index:1185}
-.embedded-app-overlay.staged .embedded-app-shell{width:100%;height:100%;border:0;box-shadow:none}
-.embedded-app-overlay.staged .embedded-app-head{display:none}
-/* the call view, full size (what fullscreen used to be), below the stage bar */
-html.stage-on .call-rail.rail-fs-fallback{top:var(--stage-top,38px);height:auto;bottom:0}
-/* in a call: its controls along the bottom of the stage */
-html.stage-callbar #callControls{position:fixed;left:0;right:var(--stage-right,0px);bottom:0;z-index:1197;
-  background:var(--bg);border-top:1px solid var(--border);padding:.45rem .75rem calc(.45rem + env(safe-area-inset-bottom,0px))}
-/* videos, when shown during the stage: a column over its right side */
-html.stage-tiles #callMedia{position:fixed;top:calc(var(--stage-top,38px) + .5rem);right:calc(var(--stage-right,0px) + .5rem);
-  width:min(220px,30vw);max-height:calc(100vh - var(--stage-top,38px) - var(--stage-bottom,0px) - 1rem);overflow-y:auto;z-index:1195;gap:.4rem}
-html.stage-tiles #callMedia .media-tile{width:100%!important;margin-top:0;opacity:1}
+.stage-placeholder button{font-family:var(--font);font-size:.68rem;padding:.2rem .5rem;border:1px solid var(--border2);background:transparent;color:var(--text-dim);cursor:pointer}
+.stage-placeholder button:hover{border-color:var(--urbit);color:var(--urbit)}
+/* STAGE on a frame: the four corners, amber, at the end of the line above the frame -- over
+   its top right corner. An app that asks for a width has a narrower frame than the line:
+   --nb-frame-w (set with the frame's width) pulls the button in to the frame's own edge. */
+.stage-open-btn{margin-left:auto;margin-right:calc(100% - var(--nb-frame-w,100%));align-self:center;flex:none;width:30px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid #ffaa00;background:transparent;color:#ffaa00;cursor:pointer}
+.stage-open-btn:hover{background:rgba(255,170,0,.12)}
+.stage-open-btn>.nbi{width:15px;height:15px}
+#embeddedAppStage{width:30px;height:26px;padding:0;border-color:#ffaa00;color:#ffaa00}
+#embeddedAppStage:hover{background:rgba(255,170,0,.12)}
+#embeddedAppStage>.nbi{width:15px;height:15px}
+/* the top bar: one gray band across the window. Left, the note, CONTACTS and DMS (each
+   hangs a panel under itself); right, a tab for what is on the stage (its icon, name and
+   cross, in one box), then our name and picture, then the call button */
+.stage-topbar{position:fixed;top:0;left:0;right:0;z-index:10030;display:flex;align-items:center;gap:12px;
+  min-height:calc(40px + env(safe-area-inset-top,0px));box-sizing:border-box;
+  padding:env(safe-area-inset-top,0px) calc(8px + env(safe-area-inset-right,0px)) 0 calc(8px + env(safe-area-inset-left,0px));
+  background:var(--bg2);border-bottom:1px solid #3a3a3a;font-family:var(--font)}
+.stage-topbar[hidden]{display:none}
+.stage-pill{display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;margin-left:auto}
+.stage-app{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;height:32px;box-sizing:border-box;padding:0 2px 0 2px;
+  background:var(--bg);border:1px solid #474747}
+.stage-app .stage-btn{min-width:24px;width:24px;padding:0;border-color:transparent;font-size:.75rem}
+.stage-app .stage-btn:hover{border-color:transparent;color:var(--urbit);background:rgba(255,170,0,.1)}
+.stage-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;overflow:hidden;box-sizing:border-box;
+  border:1px solid transparent;border-radius:3px;background:#000;color:var(--urbit);font-size:.72rem;line-height:1}
+.stage-icon .nbi{width:14px;height:14px}
+.stage-icon .grimoire-app-icon{width:100%;height:100%;border-radius:0;margin:0}
+.stage-icon img{width:100%;height:100%;object-fit:cover;display:block}
+.stage-title{min-width:0;max-width:min(24vw,260px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--text);font-size:.78rem;padding:0 .35rem}
+.stage-btn{position:relative;min-width:30px;height:1.7rem;padding:0 .55rem;font-family:var(--font);font-size:.68rem;letter-spacing:.04em;border:1px solid #555;background:transparent;
+  color:#aaa;cursor:pointer;flex:none}
+.stage-btn:hover,.stage-btn.on{border-color:var(--urbit);color:var(--urbit)}
+.stage-btn[hidden]{display:none}
+/* our name, then our picture: the profile, as the header has it (the call button follows) */
+.stage-me{display:flex;align-items:center;gap:.45rem;height:1.7rem;min-width:0;max-width:220px;flex:0 1 auto;padding:0;
+  background:transparent;border:0;cursor:pointer;font-family:var(--font);font-size:.78rem}
+.stage-me-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-me-av{width:26px;height:26px;flex:none;border-radius:3px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;
+  border:1px solid transparent;box-sizing:border-box}
+.stage-me:hover .stage-me-av{border-color:#ffaa00}
+.stage-me-av img{width:100%;height:100%;object-fit:cover}
+.stage-me-av svg,.stage-me-av img.nb-sigil{width:100%;height:100%}
+.stage-call-btn.call-btn{margin-left:0;flex:none}
+.stage-call-btn.call-btn.icon-btn{width:34px;height:1.7rem}
+.stage-call-btn[hidden]{display:none}
+/* the top left, as Glurff has it: the note's name (wide, for a room's name), CONTACTS and
+   DMS -- words, amber, at NOTES' height; lit while their panel is open */
+.stage-top{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0}
+.stage-top-btn{position:relative;height:1.7rem;padding:0 .5rem;font-family:var(--font);font-size:.7rem;letter-spacing:.05em;
+  border:1px solid var(--urbit);background:transparent;color:var(--urbit);cursor:pointer;flex:none;white-space:nowrap}
+.stage-top-btn:hover{background:rgba(255,170,0,.12)}
+.stage-top-btn.on{background:var(--urbit);color:#000}
+.stage-top-btn[hidden]{display:none}
+.stage-note-btn{flex:0 1 15rem;min-width:3.5rem;text-align:left;letter-spacing:.02em}
+.stage-note-btn>span{display:block;overflow:hidden;text-overflow:ellipsis}
+.stage-dot{position:absolute;top:-6px;right:-6px;width:10px;height:10px;border-radius:50%;background:#ffaa00;border:2px solid var(--bg2);box-sizing:border-box;pointer-events:none}
+.stage-dot[hidden]{display:none}
+/* a panel hung under its button, over the stage, the chat and the videos */
+.stage-panel{position:fixed;top:calc(var(--stage-top,40px) + 4px);left:8px;z-index:10045;width:300px;max-width:calc(100vw - 16px);
+  max-height:calc(100vh - var(--stage-top,40px) - var(--stage-bottom,0px) - 12px);display:flex;flex-direction:column;box-sizing:border-box;
+  background:#181818;border:1px solid var(--border2);box-shadow:0 10px 28px rgba(0,0,0,.6);font-family:var(--font);font-size:.78rem;color:var(--text)}
+.stage-panel[hidden]{display:none}
+.stage-panel:focus{outline:none}
+.stage-panel-note{overflow-y:auto}
+.stage-panel-contacts{width:320px}
+.stage-panel-dms{width:280px}
+.sp-head{padding:.5rem .75rem .45rem;border-bottom:1px solid #333}
+.sp-title{font-size:.85rem;color:var(--text);overflow-wrap:anywhere}
+.sp-sub{font-size:.72rem;color:var(--text-dim);margin-top:.15rem;overflow-wrap:anywhere}
+.sp-meta{font-size:.65rem;color:var(--text-dim);letter-spacing:.05em;margin-top:.2rem}
+.stage-panel .context-menu-item{font-size:.78rem;padding:.38rem .75rem}
+.sp-sec{padding:.45rem .75rem .25rem;font-size:.62rem;letter-spacing:.1em;color:var(--text-dim);border-top:1px solid #333}
+#stagePanelMembers[hidden]{display:none}
+.sp-search{flex:none;display:block;width:100%;box-sizing:border-box;margin:0;border:0;border-bottom:1px solid #333;background:#101010;color:var(--text);
+  font-family:var(--font);font-size:.75rem;padding:.4rem .6rem;outline:none}
+.sp-search:focus{border-bottom-color:var(--urbit)}
+.sp-list{flex:1 1 auto;min-height:0;overflow-y:auto}
+.stage-panel-note .sp-list{flex:none;overflow:visible}
+.sp-empty{padding:.75rem;color:var(--text-dim);font-size:.75rem}
+.stage-panel .contact-item{padding:.35rem .6rem;gap:.5rem;align-items:center}
+.stage-panel .contact-avatar{width:2rem;height:2rem}
+.stage-panel .contact-name{font-size:.8rem}
+.stage-panel .contact-ship{font-size:.68rem}
+.sp-dm{display:flex;align-items:center;gap:.5rem;padding:.42rem .6rem;cursor:pointer;border-bottom:1px solid var(--border)}
+.sp-dm:hover{background:var(--bg2)}
+.sp-av{width:1.4rem;height:1.4rem;flex:none;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;border-radius:2px}
+.sp-who{flex:none;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.sp-dm.unread .sp-who{color:#ffaa00}
+.sp-prev{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-dim);font-size:.72rem}
+.sp-dot{width:7px;height:7px;border-radius:50%;background:#ffaa00;flex:none}
+/* a call starting somewhere: under the bar, in the middle */
+.stage-toasts{position:fixed;top:calc(var(--stage-top,40px) + 6px);left:50%;transform:translateX(-50%);z-index:10040;
+  display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:min(520px,calc(100vw - 24px));pointer-events:none}
+.stage-notice{background:var(--bg2);border:1px solid var(--border2);color:var(--text-dim);font-size:.72rem;
+  line-height:1.4;padding:.35rem .7rem;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.stage-notice{pointer-events:auto;display:flex;align-items:center;gap:.6rem;color:var(--text);border-color:#00ff88}
+.stage-notice[hidden]{display:none}
+.stage-notice button{font-family:var(--font);font-size:.66rem;padding:.2rem .55rem;border:1px solid #00ff88;background:transparent;color:#00ff88;cursor:pointer}
+.stage-notice button:hover{background:rgba(0,255,136,.12)}
+/* the bottom bar: one gray band across the window, CHAT on the left and the call on the
+   right. Shown while either is. */
+.stage-bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10030;display:flex;align-items:center;gap:12px;
+  min-height:calc(40px + env(safe-area-inset-bottom,0px));box-sizing:border-box;
+  padding:4px calc(8px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px));
+  background:var(--bg2);border-top:1px solid #3a3a3a;font-family:var(--font)}
+.stage-bottombar[hidden]{display:none}
+.stage-fab{position:relative;flex:none;height:1.7rem;padding:0 .6rem;font-family:var(--font);font-size:.7rem;letter-spacing:.05em;border:1px solid #ffaa00;background:transparent;color:#ffaa00;cursor:pointer}
+.stage-fab[hidden]{display:none}
+.stage-fab:hover{background:#2a2108}
+.stage-fab.on{background:#ffaa00;color:#000}
+.stage-count{position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;
+  background:#ff4444;color:#fff;font:700 .6rem/17px var(--font);text-align:center;pointer-events:none}
+.stage-count[hidden]{display:none}
+#stageVideosCount{background:#ffaa00;color:#000}
+/* the call: the bottom bar's right. Its controls are the call column's own, moved in while
+   staged; what the call is doing is said beside them */
+.stage-callbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex:0 1 auto;min-width:0}
+.stage-callbar[hidden]{display:none}
+.stage-call-status{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.66rem;color:var(--text-dim);letter-spacing:.03em}
+.stage-call-status:empty{display:none}
+.stage-call-status.warn{color:#ff4444}
+.stage-call-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+#stageCallBar .call-controls{position:relative;display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;padding:0;border:0;justify-content:flex-end}
+#stageCallBar .call-controls .call-ctrl-row{display:contents}
+#stageCallBar .call-device-menu{left:auto;right:0;bottom:calc(100% + 12px);width:min(320px,calc(100vw - 24px))}
+#stageVideosBtn{position:relative}
+.stage-callbar .call-ctrl-btn.icon-btn{height:1.7rem;min-width:2rem;padding:0 .4rem}
+/* the chat, OVER the stage from the left (the note's own chat column, made small) */
+html.stage-col .chat{position:fixed!important;left:calc(8px + env(safe-area-inset-left,0px))!important;right:auto!important;
+  top:auto!important;bottom:calc(var(--stage-bottom,40px) + 6px)!important;width:min(360px,calc(100vw - 16px))!important;
+  height:min(52vh,600px)!important;max-height:calc(100vh - var(--stage-top,40px) - var(--stage-bottom,40px) - 12px)!important;
+  min-width:0!important;flex:none!important;z-index:10020!important;visibility:visible!important;pointer-events:auto!important;
+  background:var(--bg);border:1px solid var(--border2)!important;box-shadow:0 10px 28px rgba(0,0,0,.6);transition:none!important}
+html.stage-col .chat>.chat-header,html.stage-col .chat>.pin-surface,html.stage-col .chat>.pin-resize,
+html.stage-col .chat>.pin-restore,html.stage-col .chat>#callRestoreHandle{display:none!important}
+.stage-chat-head{display:none}
+html.stage-col .stage-chat-head{display:flex;align-items:center;gap:.45rem;padding:.25rem .3rem .25rem .55rem;border-bottom:1px solid var(--border);
+  flex-shrink:0;font-size:.75rem;color:var(--text)}
+.stage-chat-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a DM in its own window, hung under DMS as Glurff hangs its conversation */
+html.stage-col.stage-dm .chat{top:calc(var(--stage-top,40px) + 4px)!important;bottom:auto!important;left:var(--stage-dm-left,8px)!important;
+  width:min(340px,calc(100vw - 16px))!important;height:min(420px,calc(100vh - var(--stage-top,40px) - var(--stage-bottom,0px) - 12px))!important}
+.stage-dm-who{flex:1;min-width:0;text-align:left;background:none;border:1px solid transparent;padding:0 .15rem;color:var(--text);
+  font-family:var(--font);font-size:.75rem;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-dm-who:hover{color:var(--urbit)}
+.stage-chat-head .sp-av{width:1.2rem;height:1.2rem}
+/* the call tab: its videos, OVER the stage from the right */
+html.stage-tiles #callMedia{position:fixed;top:calc(var(--stage-top,40px) + 6px);right:calc(8px + env(safe-area-inset-right,0px));
+  bottom:auto;max-height:calc(100vh - var(--stage-top,40px) - var(--stage-bottom,40px) - 12px);width:min(260px,32vw);
+  overflow-y:auto;z-index:10020;gap:.4rem;padding:0;box-sizing:border-box;background:transparent;border:0;
+  visibility:visible;pointer-events:auto}
+html.stage-tiles #callMedia .media-tile{width:100%!important;margin-top:0;opacity:1;border:0}
 html.stage-tiles #callThumbStrip{flex-direction:column;overflow:visible}
-/* the note's chat beside the stage */
-html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:var(--stage-bottom,0px);
-  width:var(--stage-chat-w,420px)!important;min-width:0!important;flex:none!important;z-index:1196;background:var(--bg);border-left:1px solid var(--border)}
+/* the app window from the app list, made full size */
+.embedded-app-overlay.staged{inset:var(--stage-top,0px) 0 var(--stage-bottom,0px) 0;padding:0;background:#000;z-index:1190}
+.embedded-app-overlay.staged .embedded-app-shell{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0;box-shadow:none}
+.embedded-app-overlay.staged .embedded-app-head{display:none}
+/* the call view, full size, between the bars; its controls are the call bar */
+html.stage-on .call-rail.rail-fs-fallback{top:var(--stage-top,0px);bottom:var(--stage-bottom,0px);height:auto;z-index:1186}
+html.stage-on .call-rail.rail-fs-fallback>.call-rail-header{display:none}
+/* while something is staged, what opens from it opens above it */
+html.stage-on .modal-overlay,html.stage-on .wallet-modal-overlay,html.stage-on .grimoire-overlay,html.stage-on .plugin-tool-overlay,
+html.stage-on #file-fullscreen,html.stage-on .nb-fork-overlay{z-index:10100!important}
+html.stage-on .context-menu{z-index:10150!important}
+@media (max-width:599.98px) and (pointer:coarse),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  .stage-title{display:none}
+  .stage-me-name{display:none}
+  .stage-topbar{gap:8px}
+  .stage-pill{gap:6px}
+  .stage-panel{left:8px!important;right:8px;width:auto!important}
+  .stage-fab{height:36px}
+  html.stage-col .chat{width:calc(100vw - 16px)!important;height:min(56vh,560px)!important}
+  html.stage-tiles #callMedia{left:calc(8px + env(safe-area-inset-left,0px));width:auto;top:auto;bottom:calc(var(--stage-bottom,40px) + 6px);max-height:min(56vh,560px)}
+  /* the phone's call column is a hidden layer under the stage (z-index 0): while its videos
+     are shown over the stage it is no layer of its own, so they come up above it */
+  html.stage-tiles .app-body>#callRail{z-index:auto}
+  .stage-callbar .call-ctrl-btn.icon-btn{min-width:34px;width:34px;height:36px;padding:0}
+  html.stage-col.stage-dm .chat{left:calc(8px + env(safe-area-inset-left,0px))!important;width:calc(100vw - 16px)!important;height:min(56vh,560px)!important}
+}
 .inline-app-header{display:flex;align-items:center;gap:.5rem;padding:.35rem .65rem;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--text-dim)}
 .inline-app-icon{font-size:.9rem}
 .inline-app-name{color:var(--text)}
@@ -781,11 +979,12 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
 .user-chip-x:hover{color:#ff4444}
 .mention-dropdown{position:absolute;bottom:100%;left:0;right:0;background:var(--bg2);border:1px solid var(--border);max-height:180px;overflow-y:auto;z-index:600;display:none}
 .mention-dropdown.open{display:block}
-.call-btn{font-family:var(--font);font-size:.8rem;padding:.25rem .5rem;background:transparent;border:1px solid #666;color:#888;cursor:pointer;min-width:3.2rem;text-align:center;box-sizing:border-box;margin-left:.35rem}
+.call-btn{font-family:var(--font);font-size:.8rem;padding:.25rem .5rem;background:transparent;border:1px solid #00ff88;color:#00ff88;cursor:pointer;min-width:3.2rem;text-align:center;box-sizing:border-box;margin-left:.35rem}
 .call-btn:hover{border-color:#00ff88;color:#00ff88;background:rgba(0,255,136,.1)}
 .call-btn.joinable{border-color:#00ff88;color:#00ff88}
 .call-btn.in-call{border-color:#ff4444;color:#ff4444;min-width:3.2rem}
 .call-btn.in-call:hover{background:rgba(255,68,68,.15)}
+.call-btn.removed,.call-btn.removed:hover{border-color:#666;color:#888;background:transparent}
 .call-indicator{display:none;align-items:center;gap:.4rem;margin-left:.5rem;font-size:.75rem;color:#00ff88}
 .call-indicator.active{display:flex}
 .call-indicator .call-dot{width:6px;height:6px;border-radius:50%;background:#00ff88;animation:callPulse 1.5s ease-in-out infinite}
@@ -838,10 +1037,12 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
    existing 4:3 stage and 16:9 thumbnails for BOTH avatars and cameras. */
 #callMedia:not(.theater) .media-tile.cam{aspect-ratio:1;flex-shrink:0}
 /* Audio-only people occupy quarter-area squares; camera/screen tiles still span
-   the full column. Theater keeps its original stage and thumbnail layout. */
-#callMedia:not(.theater){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.5rem}
-#callMedia:not(.theater)>.media-tile{grid-column:1 / -1;margin-top:0;min-width:0}
-#callMedia:not(.theater)>.media-tile.cam.no-video{grid-column:span 1}
+   the full column. Rows fill from the right: a row with one square in it (one person, or
+   the last of an odd number) has it against the right edge. Theater keeps its original
+   stage and thumbnail layout. */
+#callMedia:not(.theater){display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:flex-start;align-content:flex-start;gap:.5rem}
+#callMedia:not(.theater)>.media-tile{flex:0 0 100%;margin-top:0;min-width:0}
+#callMedia:not(.theater)>.media-tile.cam.no-video{flex:0 0 calc(50% - .25rem)}
 .media-tile-avatar{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:var(--bg2)}
 .media-tile.no-video .media-tile-avatar{display:flex}
 .media-tile.no-video video{display:none}
@@ -1120,6 +1321,18 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
      callout has to stay out of the way. Scoped to the note rows on phones only --
      selection is NOT disabled globally, and message text stays selectable. */
   .note-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+  /* ---- composer ----
+     16px text: a phone browser zooms the whole page in when a text box smaller than
+     that takes focus, and does not zoom back out. The mirror draws the visible text,
+     so it must match the textarea exactly or the caret drifts off the glyphs. */
+  .chat-input,.chat-input-mirror{font-size:16px}
+  /* SEND shows only once there is something to send, as an arrow. syncSendBtn() sets
+     data-has-draft. The read-only lock hides it with an inline style, which still wins. */
+  .send-btn{display:none;padding:.35rem .6rem;align-items:center;justify-content:center}
+  .chat-input-row[data-has-draft] .send-btn{display:flex}
+  .send-btn .send-label{display:none}
+  .send-btn .send-icon{display:block}
 }
 @media (prefers-reduced-motion:reduce){
   .app-body>#sidebar,.app-body>.chat,.app-body>#callRail{transition:none}
@@ -1127,6 +1340,7 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
 </style>
 </head>
 <body>
+<div id="nbSplash" class="nb-splash" aria-hidden="true"><div class="nb-splash-mark">NOLTBOOK</div><div class="nb-splash-bar"></div></div>
 <div class="app" data-mview="notes">
   <header class="app-header">
     <span class="logo-stack"><span class="logo" id="noltbookLogo" onclick="openGrimoireMenu()"><svg class="logo-mark" viewBox="0 0 641.2 103.7" role="img" aria-label="Noltbook"><defs><clipPath id="nbLogoClip"><rect x="134.2" y="16.8" width="506.9" height="63.8"/></clipPath></defs><g clip-path="url(#nbLogoClip)"><path fill="#ffaa00" d="M583.9,79.4h15.3V18h-15.3v61.4ZM599.4,46.9l22,32.5h19.3l-24.4-32.8,24.9-28.6h-17.5l-24.3,28.9ZM550.8,33.3c3.7,3.8,5.6,9,5.6,15.4s-1.9,11.6-5.6,15.5c-2.5,2.6-5.8,4-9.7,4s-7.3-1.3-9.8-4c-3.7-3.9-5.6-9.1-5.6-15.7s1.9-11.3,5.6-15.2c2.6-2.6,5.8-4,9.8-4s7.2,1.3,9.7,4M525.2,20.7c-4.7,2.6-8.2,6.1-10.7,10.7-2.9,5.4-4.3,11-4.3,16.9,0,11.5,3.9,20.3,11.7,26.3,5.2,4,11.6,6.1,19.1,6.1s18.2-3.6,24-10.7c4.6-5.7,6.8-12.7,6.8-21.1s-1.4-12.1-4.3-17.3c-1.8-3.3-4.3-6.1-7.4-8.5-5.2-4-11.6-6.1-19.1-6.1s-11.2,1.3-15.8,3.8M480.9,33.3c3.7,3.8,5.6,9,5.6,15.4s-1.9,11.6-5.6,15.5c-2.5,2.6-5.8,4-9.7,4s-7.3-1.3-9.8-4c-3.7-3.9-5.6-9.1-5.6-15.7s1.9-11.3,5.6-15.2c2.6-2.6,5.8-4,9.8-4s7.2,1.3,9.7,4M455.3,20.7c-4.7,2.6-8.2,6.1-10.7,10.7-2.9,5.4-4.3,11-4.3,16.9,0,11.5,3.9,20.3,11.7,26.3,5.2,4,11.6,6.1,19.1,6.1s18.2-3.6,24-10.7c4.6-5.7,6.8-12.7,6.8-21.1s-1.4-12.1-4.3-17.3c-1.8-3.3-4.3-6.1-7.4-8.5-5.2-4-11.6-6.1-19.1-6.1s-11.2,1.3-15.8,3.8M395,53.6h8.2c4.1,0,7,.2,8.7.6,3.1.7,4.6,2.8,4.6,6.2s-1.6,5.4-4.7,6.1c-1.5.3-4.5.4-8.8.4h-7.9v-13.3ZM395,30.5h7.4c4.4,0,7.4.4,8.9,1.1,1.5.7,2.3,2.1,2.3,4.2s-1.1,4.2-3.4,4.7c-1.4.4-4,.5-7.8.5h-7.3v-10.6ZM380.4,79.4h20.5c5.5,0,9.4-.1,11.7-.3,2.3-.2,4.5-.6,6.7-1.3,4-1.2,7.2-3.3,9.4-6.3,2.2-3,3.3-6.5,3.3-10.6s-1.5-8.3-4.5-11c-1.4-1.3-3.2-2.4-5.5-3.5,4.7-2.8,7.1-6.8,7.1-12s-.8-6.1-2.4-8.6c-1.6-2.5-3.9-4.3-6.7-5.5-3.8-1.5-9.9-2.3-18.4-2.3h-21.1v61.4ZM322,30.5h16.3v48.9h15.3V30.5h16.9v-12.5h-48.6v12.5ZM274.7,79.4h43v-12.5h-27.7V18h-15.3v61.4ZM241.5,33.3c3.7,3.8,5.6,9,5.6,15.4s-1.9,11.6-5.6,15.5c-2.5,2.6-5.8,4-9.7,4s-7.3-1.3-9.8-4c-3.7-3.9-5.6-9.1-5.6-15.7s1.9-11.3,5.6-15.2c2.6-2.6,5.8-4,9.8-4s7.2,1.3,9.7,4M216,20.7c-4.7,2.6-8.2,6.1-10.7,10.7-2.9,5.4-4.3,11-4.3,16.9,0,11.5,3.9,20.3,11.7,26.3,5.2,4,11.6,6.1,19.1,6.1s18.2-3.6,24-10.7c4.6-5.7,6.8-12.7,6.8-21.1s-1.4-12.1-4.3-17.3c-1.8-3.3-4.3-6.1-7.4-8.5-5.2-4-11.6-6.1-19.1-6.1s-11.1,1.3-15.8,3.8M134.2,79.4h15v-37.8l25.4,37.8h14.2V18h-15v36.3l-24.8-36.3h-14.9v61.4Z"/></g><g fill="#ffaa00"><polygon points="8.2 62.1 8.2 8.2 62.1 8.2 62.1 31.5 62.1 43.8 62.1 62.1 45.1 62.1 45.1 70.4 70.4 70.4 70.4 43.8 70.4 31.5 70.4 0 0 0 0 70.4 29.7 70.4 29.7 62.1 8.2 62.1"/><polygon points="74 33.4 74 41.6 95.4 41.6 95.4 95.5 41.5 95.5 41.5 72.7 41.5 70.4 41.5 62.1 41.5 60.4 41.5 41.6 58.5 41.6 58.5 33.4 33.3 33.4 33.3 59.1 33.3 62.1 33.3 70.4 33.3 71.4 33.3 103.7 103.6 103.7 103.6 33.4 74 33.4"/></g></svg><span class="logo-badge"></span></span><span class="build-badge" id="buildBadge" onclick="copyBuildBadge(event)"></span></span>
@@ -1240,7 +1454,7 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
           style="cursor:pointer" title="Show call view" aria-label="Show call view"><span class="call-dot"></span><span id="callParticipantCount">0</span> in call</button>
         <button class="share-btn" id="shareBtn" onclick="openSharePrompt()">SHARE</button>
         <span class="call-btn-slot" id="callBtnSlot"></span>
-        <button class="call-btn" id="callBtn" onclick="toggleCall()">CALL</button>
+        <button class="call-btn" id="callBtn" onclick="toggleCall()" data-icon="call" title="Start a call" aria-label="Start a call"></button>
       </div>
       <div class="pin-surface" id="pinSurface"></div>
       <div class="pin-resize" id="pinResize" role="separator" aria-orientation="horizontal"
@@ -1266,7 +1480,7 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
         <div class="attach-bar" id="attachBar"></div>
         <div class="chat-input-row">
           <div class="chat-input-wrap">
-          <textarea class="chat-input" id="chatInput" placeholder="message..." rows="1"
+          <textarea class="chat-input" id="chatInput" placeholder="message..." rows="1" enterkeyhint="enter"
             onkeydown="handleInputKey(event)" oninput="handleComposerInput(this)" onpaste="handleComposerPaste(event)" onscroll="syncMirrorScroll()"></textarea>
           <div class="chat-input-mirror" id="chatInputMirror"></div>
           <div id="gossipLoadingBar" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:2;display:none;padding:.4rem .6rem;font-size:.85rem;color:var(--text-dim);letter-spacing:.03em;box-sizing:border-box">loading messages<span id="gossipLoadingDots">...</span></div>
@@ -1279,7 +1493,7 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
               <input type="file" id="quickFileInput" multiple hidden>
             </div>
           </div>
-          <button class="send-btn" onclick="sendMessage()">SEND</button>
+          <button class="send-btn" onclick="sendMessage()" onmousedown="event.preventDefault()" aria-label="Send"><span class="send-label">SEND</span><svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6v6.5L15 12 3.4 13.9z"/></svg></button>
         </div>
       </div>
     </section>
@@ -1309,15 +1523,15 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
              gear. Otherwise the rows dissolve into one (display:contents). syncCallControls
              sets .has-tools. -->
         <div class="call-ctrl-row">
-          <button class="call-ctrl-btn mute" id="muteBtn" onclick="toggleMute()">MIC</button>
-          <button class="call-ctrl-btn video" id="videoBtn" onclick="toggleVideo()">CAM</button>
-          <button class="call-ctrl-btn screen" id="screenBtn" onclick="toggleScreen()">SCREEN</button>
-          <button class="call-ctrl-btn offer" id="stageVideosBtn" type="button" onclick="stageToggleTiles()" aria-pressed="false" title="Show videos" hidden>VIDEOS</button>
+          <button class="call-ctrl-btn mute" id="muteBtn" onclick="toggleMute()" data-icon="mic" title="Microphone" aria-label="Microphone"></button>
+          <button class="call-ctrl-btn video" id="videoBtn" onclick="toggleVideo()" data-icon="cam" title="Camera" aria-label="Camera"></button>
+          <button class="call-ctrl-btn screen" id="screenBtn" onclick="toggleScreen()" data-icon="screen" title="Share screen" aria-label="Share screen"></button>
+          <button class="call-ctrl-btn offer" id="stageVideosBtn" type="button" onclick="stageToggleTiles()" aria-pressed="false" data-icon="videos" title="Show videos" aria-label="Show videos" hidden><span class="stage-count" id="stageVideosCount" hidden></span></button>
         </div>
         <div class="call-ctrl-row">
-          <button class="call-ctrl-btn offer" id="callAdminBtn" type="button" onclick="toggleCallAdmin()" aria-label="Call admin" title="Call admin" aria-expanded="false" aria-controls="callAdminMenu" hidden>ADMIN</button>
-          <button class="call-ctrl-btn offer" id="callRecBtn" type="button" onclick="toggleCallRecord()" aria-label="Record this call" title="Record this call" aria-expanded="false" aria-controls="callRecMenu" hidden>REC</button>
-          <button class="call-ctrl-btn offer" id="callSettingsBtn" type="button" onclick="toggleCallSettings()" aria-label="Audio and video settings" title="Audio and video settings" aria-expanded="false" aria-controls="callDeviceMenu"><span class="call-gear" aria-hidden="true">⚙</span></button>
+          <button class="call-ctrl-btn offer" id="callAdminBtn" type="button" onclick="toggleCallAdmin()" aria-label="Call admin" title="Call admin" aria-expanded="false" aria-controls="callAdminMenu" data-icon="admin" hidden></button>
+          <button class="call-ctrl-btn offer" id="callRecBtn" type="button" onclick="toggleCallRecord()" aria-label="Record this call" title="Record this call" aria-expanded="false" aria-controls="callRecMenu" data-icon="rec" hidden></button>
+          <button class="call-ctrl-btn offer" id="callSettingsBtn" type="button" onclick="toggleCallSettings()" aria-label="Audio and video settings" title="Audio and video settings" aria-expanded="false" aria-controls="callDeviceMenu" data-icon="gear"></button>
         </div>
         <div class="call-device-menu" id="callDeviceMenu" role="dialog" aria-label="Audio and video settings" hidden>
           <header><span>Audio &amp; video</span><button type="button" onclick="closeCallSettings(true)" aria-label="Close audio and video settings">×</button></header>
@@ -1365,7 +1579,7 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
   <div class="embedded-app-shell" role="dialog" aria-modal="true" aria-labelledby="embeddedAppTitle">
     <div class="embedded-app-head">
       <span class="embedded-app-title" id="embeddedAppTitle"></span>
-      <button class="embedded-app-btn" id="embeddedAppStage" title="Fill the window (Stage)">STAGE</button>
+      <button class="embedded-app-btn" id="embeddedAppStage" data-icon="stage" title="Stage: fill the window" aria-label="Stage: fill the window"></button>
       <button class="embedded-app-btn" id="embeddedAppOpenNew">OPEN NEW</button>
       <button class="embedded-app-btn" id="embeddedAppClose" title="Close" aria-label="Close">&#10005;</button>
     </div>
@@ -1373,12 +1587,27 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
   </div>
 </div>
 <div class="stage-layer" id="stageLayer" hidden><div class="stage-surface" id="stageSurface"></div></div>
-<div class="stage-bar" id="stageBar" role="toolbar" aria-label="Stage" hidden>
-  <span class="stage-title" id="stageTitle"></span>
-  <span class="stage-hint" id="stageHint" hidden></span>
-  <button class="stage-btn" id="stageChatBtn" type="button" hidden aria-pressed="false">CHAT</button>
-  <button class="stage-btn" id="stageMinBtn" type="button" title="Minimize (Ctrl+Shift+G)" aria-label="Minimize">&#9601;</button>
-  <button class="stage-btn" id="stageCloseBtn" type="button" title="Close" aria-label="Close" hidden>&#10005;</button>
+<div class="stage-topbar" id="stageTopBar" hidden>
+  <div class="stage-top" id="stageTop" role="toolbar" aria-label="Note, contacts and DMs">
+    <button class="stage-top-btn stage-note-btn" id="stageNoteBtn" type="button" aria-haspopup="true" aria-expanded="false"><span id="stageNoteName"></span></button>
+    <button class="stage-top-btn" id="stageContactsBtn" type="button" title="Contacts" aria-haspopup="true" aria-expanded="false">CONTACTS</button>
+    <button class="stage-top-btn" id="stageDmsBtn" type="button" title="Direct messages" aria-haspopup="true" aria-expanded="false">DMS<i class="stage-dot" id="stageDmDot" hidden></i></button>
+  </div>
+  <div class="stage-pill" id="stageBar" role="toolbar" aria-label="Stage">
+    <span class="stage-app"><span class="stage-icon" id="stageIcon" aria-hidden="true"></span><span class="stage-title" id="stageTitle"></span>
+    <button class="stage-btn" id="stageMinBtn" type="button" title="Minimize (Ctrl+Shift+G)" aria-label="Minimize">&#10005;</button></span>
+    <button class="stage-me" id="stageMeBtn" type="button" title="Edit profile" aria-label="Edit profile"><span class="stage-me-name" id="stageMeName"></span><span class="stage-me-av" id="stageMeAvatar"></span></button>
+    <button class="call-btn stage-call-btn" id="stageCallBtn" type="button" data-icon="call" title="Start a call" aria-label="Start a call" hidden></button>
+  </div>
+</div>
+<div class="stage-panel" id="stagePanel" role="dialog" tabindex="-1" hidden></div>
+<div class="stage-toasts" id="stageToasts" aria-live="polite"><div class="stage-notice" id="stageNotice" hidden></div></div>
+<div class="stage-bottombar" id="stageBottomBar" hidden>
+  <button class="stage-fab" id="stageChatBtn" type="button" title="Chat" aria-pressed="false" hidden>CHAT<span class="stage-count" id="stageChatCount" hidden></span></button>
+  <div class="stage-callbar" id="stageCallBar" role="toolbar" aria-label="Call" hidden>
+    <div class="stage-call-status" id="stageCallStatus"></div>
+    <div class="stage-call-row"><div class="stage-call-slot" id="stageCallSlot"></div></div>
+  </div>
 </div>
 <div class="modal-overlay" id="tabQuietModal" style="z-index:10050">
   <div class="modal">
@@ -1446,6 +1675,61 @@ html.stage-chat .chat{position:fixed;top:var(--stage-top,38px);right:0;bottom:va
   </div>
 </div>
 <script>
+/* ===================== SYMBOLS (2026-12-02) =====================
+   The call's controls carry a symbol instead of a word -- microphone, camera, screen,
+   videos, admin, recording, settings, and call / join / leave -- drawn as Glurff draws its
+   own; so does STAGE (four corners, amber). What a button does still reads in its tooltip and to a screen reader
+   (title / aria-label). Every other button in Noltbook keeps its word.
+   NBI.svg(name) is one drawing. A static button names its drawing with data-icon and
+   nbFillIcons() draws it in; setIconBtn() redraws a button whose meaning changes (the
+   microphone on and off, CALL / JOIN / END). Declared here, first, so nothing meets it
+   uninitialised. */
+const NBI=(function(){
+  const slash='<path d="M2 2 22 22"/>';
+  const mic='<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>';
+  const cam='<rect x="2" y="5" width="13" height="14" rx="2"/><path d="m15 10 7-4v12l-7-4z"/>';
+  const phone='<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>';
+  const P={
+    mic:mic,micOff:mic+slash,cam:cam,camOff:cam+slash,
+    screen:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 22h8M12 17v5M12 13V6m-4 4 4-4 4 4"/>',
+    videos:'<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
+    admin:'<path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.7 7.5 10 4.3-1.3 7.5-5.4 7.5-10v-6z"/><path d="m9 12 2 2 4-4"/>',
+    rec:'<circle cx="12" cy="12" r="6" fill="currentColor"/>',
+    stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="1" fill="currentColor"/>',
+    gear:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    call:phone,
+    join:phone+'<path d="M16 2v6h6M22 2l-6 6"/>',
+    end:'<g transform="rotate(135 12 12)">'+phone+'</g>',
+    removed:phone+slash,
+    stage:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'
+  };
+  function svg(name){return '<svg class="nbi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(P[name]||'')+'</svg>'}
+  return {svg:svg,has:function(n){return Object.prototype.hasOwnProperty.call(P,n)}};
+})();
+// redraw a button's symbol (and an optional few characters beside it, e.g. a recording's
+// time); its words go to the tooltip and to screen readers
+function setIconBtn(btn,name,label,text){
+  if(!btn)return;
+  const key=name+'|'+(text||'');
+  if(btn.dataset.nbiKey!==key){
+    btn.innerHTML=NBI.svg(name)+(text?'<span class="nbi-txt">'+escHtml(String(text))+'</span>':'');
+    btn.dataset.nbiKey=key;
+  }
+  btn.classList.add('icon-btn');
+  if(label!=null&&btn.title!==label){btn.title=label;btn.setAttribute('aria-label',label)}
+}
+// draw the symbol into every static button that names one (data-icon), before anything
+// else it holds (a count badge)
+function nbFillIcons(root){
+  (root||document).querySelectorAll('[data-icon]').forEach(function(b){
+    if(b.dataset.nbiKey)return;
+    const name=b.getAttribute('data-icon');
+    if(!NBI.has(name))return;
+    b.insertAdjacentHTML('afterbegin',NBI.svg(name));
+    b.dataset.nbiKey=name+'|';
+    b.classList.add('icon-btn');
+  });
+}
 /* ===================== PHONE MODE (phase 1) =====================
    Declared first in the script so every later guard can call phoneMode() without a
    temporal-dead-zone risk, including the restoreSidebarPrefs IIFE.
@@ -2404,6 +2688,7 @@ function tabUseHere(){
   location.reload();
 }
 async function boot(){
+  nbFillIcons(document);
   const ship=await getShip();
   if(tabTopLevel()){
     let force=false;
@@ -2431,12 +2716,15 @@ async function boot(){
   openNote(_bootNote||'cover',_bootNote?undefined:{keepMobileView:true});
   resetChatInputHeight();
   setTimeout(walletTryRestore,1500);
+  // browser cache of Cover/gossip text: drop entries unused for 60 days, once per page
+  setTimeout(function(){BodyCache.purgeOld()},30000);
 }
 function updateSidebarSigil(){
   const ship='~'+api.ship;
   renderAvatar(ship,document.getElementById('profileSigil'));
   const ha=document.getElementById('headerAvatar');
   if(ha)renderAvatar(ship,ha);
+  if(_stage)stageMeSync();
 }
 // ===== read cursors + scroll preservation =====
 const READ_CURSORS_KEY='noltbook-read-cursors-v1';
@@ -2454,7 +2742,40 @@ function saveReadCursors(){
     try{localStorage.setItem(READ_CURSORS_KEY,JSON.stringify(state.noteReadCursors||{}))}catch(e){}
   },250);
 }
+// ===== Cover / user-gossip read position =====
+// These timelines mix posts from many authors, and each author numbers their own posts,
+// so meta.seq cannot order them. Their read cursor is the post id (its time in ms), kept
+// under its own key ('g:'+noteId) so an older seq-valued cursor is never compared with
+// it. Both use the same top-100 window the timeline draws, fetched or not: an unread post
+// whose text has not arrived yet still sets the boundary (its placeholder row carries it).
+function isMeshTimeline(noteId){return isTopWindowNote(noteId)}
+function cursorKey(noteId){return isMeshTimeline(noteId)?'g:'+noteId:noteId}
+function readOrder(noteId,m){return isMeshTimeline(noteId)?m.id:msgOrder(m)}
+function meshLatestOrder(noteId){
+  const top=computeVisibleTopPosts(noteId,100);
+  let max=0;
+  for(const c of top.selected){if(typeof c.order==='number'&&c.order>max)max=c.order}
+  return max;
+}
+// the oldest unread text post in the window, as {order}; null when there is none.
+// No local cursor yet: the ship's durable read time decides, as for other notes; with
+// no durable unread either, the cursor is seeded to the newest post (no divider).
+function meshOldestUnread(noteId){
+  const top=computeVisibleTopPosts(noteId,100);
+  const me='~'+api.ship;
+  const cands=top.selected.filter(c=>(c.kind==='msg'||c.kind==='text-env')&&typeof c.order==='number'&&c.raw&&c.raw.author!==me);
+  const cur=state.noteReadCursors[cursorKey(noteId)];
+  let floor;
+  if(cur==null){
+    if(!noteHasDurableUnread(noteId)){markNoteReadTo(noteId,meshLatestOrder(noteId));return null}
+    floor=state.noteRead[noteId]||0;
+  }else floor=cur;
+  let best=null;
+  for(const c of cands){if(c.order>floor&&(best===null||c.order<best))best=c.order}
+  return best===null?null:{order:best};
+}
 function latestMsgOrder(noteId){
+  if(isMeshTimeline(noteId))return meshLatestOrder(noteId);
   const msgs=visibleMsgs(state.messages[noteId]);
   let max=0;
   for(const m of msgs){const o=msgOrder(m);if(typeof o==='number'&&o>max)max=o}
@@ -2493,9 +2814,10 @@ function oldestUnreadMessage(noteId){
 }
 function markNoteReadTo(noteId,order){
   if(!noteId||typeof order!=='number'||!order)return;
-  const cur=state.noteReadCursors[noteId]||0;
+  const k=cursorKey(noteId);
+  const cur=state.noteReadCursors[k]||0;
   if(cur>=order)return;
-  state.noteReadCursors[noteId]=order;
+  state.noteReadCursors[k]=order;
   saveReadCursors();
 }
 function isNearBottom(el,threshold){
@@ -2614,10 +2936,17 @@ function centerUnreadDivider(el,divEl){
 // cursor handles continuity.
 function ensureUnreadDivider(noteId){
   if(!noteId)return null;
-  // regular/shared/DM only. cover + user-gossip use the top-100 window (no normal
-  // divider); ars-rumors is newest-first with no unread-divider semantics.
-  if(isGossipNote(noteId)||noteId==='ars-rumors')return null;
+  // ars-rumors is newest-first with no unread-divider semantics. Cover and user gossip
+  // get the divider too, computed over their top-100 window in post-id order.
+  if(noteId==='ars-rumors')return null;
   if(state.unreadDividers[noteId])return state.unreadDividers[noteId];
+  if(isMeshTimeline(noteId)){
+    const mu=meshOldestUnread(noteId);
+    if(!mu)return null;
+    state.unreadDividers[noteId]={order:mu.order,until:meshLatestOrder(noteId)||mu.order};
+    return state.unreadDividers[noteId];
+  }
+  if(isGossipNote(noteId))return null;
   const u=oldestUnreadMessage(noteId);
   if(!u)return null;
   const order=msgOrder(u);
@@ -2678,7 +3007,7 @@ function markVisibleMessagesRead(){
     const m=byDom[key];
     if(!m)continue;
     if(node.offsetTop<viewportBottom-24){
-      const o=msgOrder(m);
+      const o=readOrder(noteId,m);
       if(typeof o==='number'&&o>best)best=o;
     }
   }
@@ -2958,7 +3287,8 @@ async function refreshNotesSnapshotFromScry(createHint){
   }catch(e){console.warn('[note-create fallback refresh failed]',e)}
 }
 function handleUpdate(upd){
-  if(upd['note-list']){console.log('[note-list]',JSON.stringify(upd['note-list']));mergeNoteListSnapshot(upd['note-list']);rebuildDurableNotifications();updateLogoBadge();scheduleNoteList()}
+  if(_stagePanel)stagePanelSoon();
+  if(upd['note-list']){console.log('[note-list]',JSON.stringify(upd['note-list']));mergeNoteListSnapshot(upd['note-list']);Splash.notes();rebuildDurableNotifications();updateLogoBadge();scheduleNoteList()}
   else if(upd['note-created']){const n=upd['note-created'];console.log('[note-created]',JSON.stringify(n));const _dmT=state.pendingDmTransition;const _dmHit=!!(_dmT&&_dmT.phase==='waiting-created'&&_dmT.to===n.id);if((state.pendingRedirect&&state.pendingRedirect.to===n.id)||_dmHit){state.notes[n.id]=n;if(!n.localImport)hydrateDmNoteProfile(n);state.pendingRedirect=null;if(_dmHit)dmTransitionClear(_dmT);if(state.currentNoteId===n.id)scheduleRender(n.id);scheduleNoteList();return;}const wasPendingJoin=!!state.pendingJoins[n.id];const wasAcceptedFork=state.acceptingForkRoots.has(n.id);if(wasAcceptedFork)state.acceptingForkRoots.delete(n.id);delete state.pendingJoins[n.id];delete state.removedFromNotes[n.id];state.notes[n.id]=n;if(!n.localImport)hydrateDmNoteProfile(n);if(n.parent&&state.notes[n.parent]){console.log('[child] adding',n.id,'to parent',n.parent,'children:',state.notes[n.parent].children);if(!state.notes[n.parent].children)state.notes[n.parent].children=[];if(!state.notes[n.parent].children.includes(n.id))state.notes[n.parent].children.push(n.id)}if(state.pendingWalletMsg&&n.type==='dm'){const pw=state.pendingWalletMsg;if(n.users&&n.users.length===2&&n.users.includes(pw.ship)){api.poke('noltbook','noltbook-action',{action:'send-message',data:{noteId:n.id,text:pw.text}});state.pendingWalletMsg=null}}if(n.creator==='~'+api.ship){if(n.parent)state.expandedNotes.add(n.parent);openNote(n.id)}else if(wasAcceptedFork){if(state.palsView)switchView('notes');openNote(n.id)}else if(wasPendingJoin){document.querySelectorAll('.profile-flow-modal').forEach(el=>el.remove());state.viewingProfileShip=null;if(state.palsView)switchView('notes');if(n.visibility==='public'){openNote(n.id)}else{state.notifications.add(n.id)}}else if(state.pendingGossipFetch&&state.pendingGossipFetch.nid===n.id){clearTimeout(state.pendingGossipFetch.timer);state.pendingGossipFetch=null;if(state.palsView)switchView('notes');openNote(n.id)}else{if(state.palsView)switchView('notes');state.notifications.add(n.id)}scheduleNoteList()}
   else if(upd['note-renamed']){const{id,name}=upd['note-renamed'];if(state.notes[id]){state.notes[id].name=name;renderNoteList()}if(state.currentNoteId===id)document.getElementById('chatNoteName').textContent=state.notes[id]?noteDisplayName(state.notes[id]):name}
   else if(upd['note-deleted']){const{id}=upd['note-deleted'];clearPendingSendsForNote(id);const old=state.notes[id];if(old&&old.parent&&state.notes[old.parent]){const p=state.notes[old.parent];p.children=(p.children||[]).filter(c=>c!==id)}delete state.notes[id];state.expandedNotes.delete(id);state.manualExpanded.delete(id);delete state.noteAdmins[id];delete state.noteMuted[id];delete state.notePins[id];delete state.noteActive[id];delete state.messages[id];delete state.activeCalls[id];if(sfu.fail&&sfu.fail.noteId===id)sfuClearFail('note-deleted');delete state.mentions[id];delete state.attention[id];state.notifications.delete(id);state.notificationAcks.delete(notifAckKey('removed-status',id));state.notificationAcks.delete(notifAckKey('host-deleted-status',id));delete state.noteActivity[id];delete state.noteUnreadActivity[id];delete state.noteRead[id];for(const _e in state.artifactRefs){if(state.artifactRefs[_e].noteId===id)delete state.artifactRefs[_e]}for(const _a in state.artifacts){if(state.artifacts[_a].noteId===id){destroyPluginArtifactFrames(_a);delete state.artifacts[_a]}}(function(){
@@ -3003,8 +3333,8 @@ function handleUpdate(upd){
         state.messages[noteId]=messages;
       return;
     }
-    _lastMsgHash[noteId]=hash;state.messages[noteId]=messages;for(const a of artifacts)state.artifacts[a.id]=a;if(state.currentNoteId===noteId){if(!ScrollCo.consumeOpenIntent(noteId))scheduleRender(noteId);renderPinSurface(noteId)}updateCoverPreview();scheduleNoteList()}
-  else if(upd['new-message']){const msg=upd['new-message'];if(!state.messages[msg.noteId])state.messages[msg.noteId]=[];/* optimistic reconciliation runs FIRST: a replayed fact (host duplicate confirmation) must still convert a pending row even though the dedup below will drop the message itself. */const _nbRec=reconcilePendingSend(msg);/* Part 1B: EID-first dedup. A modern msg dups only by matching eid; a legacy msg only by [author,id]. Same @da id with different eids both survive. */if(state.messages[msg.noteId].some(m=>msgKeyOf(m)===msgKeyOf(msg)))return;state.messages[msg.noteId].push(msg);/* call markers stay stored but have no UI effect: no preview, no notification, no unread divider, no render */if(isHiddenCallMsg(msg))return;if(state.notes[msg.noteId]&&state.notes[msg.noteId].type==='dm'&&!msg.import){state.notes[msg.noteId].localImport=false;hydrateDmNoteProfile(state.notes[msg.noteId])}/* correction 5: a \01SYS:art-delete deletion marker must never become the sidebar preview; preserve the preceding preview/source so live and reload agree (backend leaves note.last-preview untouched). */if(state.notes[msg.noteId]&&!isArtDeleteControl(msg.text)){state.notes[msg.noteId].lastAuthor=msg.author;state.notes[msg.noteId].lastPreview=msg.text}if(state.currentNoteId===msg.noteId){const isOwn=msg.author===('~'+api.ship);if(_nbRec){updateCoverPreview();markOpenNoteReadSoon(msg.noteId);scheduleNoteList();/* The optimistic row sits under its parent, but the renderer puts a thread block at its NEWEST reply's position -- the end. Surgical reconcile never moves a row, so only the sender saw the reply in the wrong place. A reply already forces a full render when it arrives from anyone else (canAppendMessageFast), so this matches. */if(msg.replyTo||(msg.meta&&msg.meta.replyToEid))scheduleRender(msg.noteId);return}if(!isOwn){const _cmEl=document.getElementById('chatMessages');if(_cmEl&&!isNearBottom(_cmEl)&&!state.unreadDividers[msg.noteId]){const _ord=msgOrder(msg);if(typeof _ord==='number')state.unreadDividers[msg.noteId]={order:_ord,until:_ord}}}appendMessage(msg,isOwn)}else state.notifications.add(msg.noteId);updateCoverPreview();markOpenNoteReadSoon(msg.noteId);scheduleNoteList()}
+    _lastMsgHash[noteId]=hash;state.messages[noteId]=messages;for(const a of artifacts)state.artifacts[a.id]=a;if(state.currentNoteId===noteId){if(!meshDeferOpen(noteId)&&!ScrollCo.consumeOpenIntent(noteId))scheduleRender(noteId);renderPinSurface(noteId);if(!isMeshTimeline(noteId))Splash.firstScreen()}updateCoverPreview();scheduleNoteList()}
+  else if(upd['new-message']){const msg=upd['new-message'];if(_stage)stageSawMessage(msg.noteId,msg.author,msg.id);if(!state.messages[msg.noteId])state.messages[msg.noteId]=[];/* optimistic reconciliation runs FIRST: a replayed fact (host duplicate confirmation) must still convert a pending row even though the dedup below will drop the message itself. */const _nbRec=reconcilePendingSend(msg);/* Part 1B: EID-first dedup. A modern msg dups only by matching eid; a legacy msg only by [author,id]. Same @da id with different eids both survive. */if(state.messages[msg.noteId].some(m=>msgKeyOf(m)===msgKeyOf(msg)))return;state.messages[msg.noteId].push(msg);/* call markers stay stored but have no UI effect: no preview, no notification, no unread divider, no render */if(isHiddenCallMsg(msg))return;if(state.notes[msg.noteId]&&state.notes[msg.noteId].type==='dm'&&!msg.import){state.notes[msg.noteId].localImport=false;hydrateDmNoteProfile(state.notes[msg.noteId])}/* correction 5: a \01SYS:art-delete deletion marker must never become the sidebar preview; preserve the preceding preview/source so live and reload agree (backend leaves note.last-preview untouched). */if(state.notes[msg.noteId]&&!isArtDeleteControl(msg.text)){state.notes[msg.noteId].lastAuthor=msg.author;state.notes[msg.noteId].lastPreview=msg.text}if(state.currentNoteId===msg.noteId){const isOwn=msg.author===('~'+api.ship);if(_nbRec){updateCoverPreview();markOpenNoteReadSoon(msg.noteId);scheduleNoteList();/* The optimistic row sits under its parent, but the renderer puts a thread block at its NEWEST reply's position -- the end. Surgical reconcile never moves a row, so only the sender saw the reply in the wrong place. A reply already forces a full render when it arrives from anyone else (canAppendMessageFast), so this matches. */if(msg.replyTo||(msg.meta&&msg.meta.replyToEid))scheduleRender(msg.noteId);return}if(!isOwn){const _cmEl=document.getElementById('chatMessages');if(_cmEl&&!isNearBottom(_cmEl)&&!state.unreadDividers[msg.noteId]){const _ord=msgOrder(msg);if(typeof _ord==='number')state.unreadDividers[msg.noteId]={order:_ord,until:_ord}}}appendMessage(msg,isOwn)}else state.notifications.add(msg.noteId);updateCoverPreview();markOpenNoteReadSoon(msg.noteId);scheduleNoteList()}
   else if(upd['send-pending']){const d=upd['send-pending'];bindPendingSend(d.clientId,d.msgId,d.message)}
   else if(upd['send-rejected']){const d=upd['send-rejected'];rejectPendingSend(d.noteId,d.msgId)}
   else if(upd['dm-delivery']){const d=upd['dm-delivery'];dmDeliveryResult(d.noteId,d.msgId,!!d.ok)}
@@ -3036,6 +3366,7 @@ function handleUpdate(upd){
       if(aenv&&hasEid&&aenv.meta&&aenv.meta.eid===eid)delete state.artifactEnvelopes[noteId][aid];
     }else{
       // text: choose exactly one identity mode — EID for modern entries, msg-id for legacy.
+      BodyCache.del(noteId,hasEid?eid:(msgId!=null?String(msgId):null));
       const msgs=state.messages[noteId];
       if(msgs){state.messages[noteId]=msgs.filter(m=>!(hasEid?(m.meta&&m.meta.eid===eid):(msgId!=null&&m.id===msgId)));}
       const envs=state.gossipEnvelopes[noteId];
@@ -3137,7 +3468,7 @@ function handleUpdate(upd){
   else if(upd['headline-updated']){const d=upd['headline-updated'];const n=state.notes[d.id];if(n){n.headline=d.headline||null;renderNoteList()}}
   else if(upd['artifact-envelope']){const d=upd['artifact-envelope'];const nid=d.noteId;const env=d.envelope;if(!state.artifactEnvelopes[nid])state.artifactEnvelopes[nid]={};if(state.artifactEnvelopes[nid][env.aid])return;state.artifactEnvelopes[nid][env.aid]=env;state.artifactEnvHops[env.aid]=(typeof d.hops==='number')?d.hops:1;fetchTopWindowEnvelopes(nid);if(state.currentNoteId===nid)scheduleRender(nid);else if(artEnvVisible(env))state.notifications.add(nid);markOpenNoteReadSoon(nid);scheduleNoteList()}
   else if(upd['artifact-envelope-list']){const d=upd['artifact-envelope-list'];const nid=d.noteId;if(!state.artifactEnvelopes[nid])state.artifactEnvelopes[nid]={};let added=0;for(const e of d.envelopes||[]){if(state.artifactEnvelopes[nid][e.aid])continue;state.artifactEnvelopes[nid][e.aid]=e;if(state.artifactEnvHops[e.aid]===undefined)state.artifactEnvHops[e.aid]=1;added++}if(added)fetchTopWindowEnvelopes(nid);if(added&&state.currentNoteId===nid)scheduleRender(nid)}
-  else if(upd['message-edited']){const{noteId,message}=upd['message-edited'];const msgs=state.messages[noteId]||[];const eid=message.meta&&message.meta.eid;const idx=eid?msgs.findIndex(m=>m.meta&&m.meta.eid===eid):-1;const fi=idx>=0?idx:msgs.findIndex(m=>m.id===message.id);if(fi>=0){msgs[fi]=message}if(state.currentNoteId===noteId)scheduleRender(noteId)}
+  else if(upd['message-edited']){const{noteId,message}=upd['message-edited'];const msgs=state.messages[noteId]||[];const eid=message.meta&&message.meta.eid;const idx=eid?msgs.findIndex(m=>m.meta&&m.meta.eid===eid):-1;const fi=idx>=0?idx:msgs.findIndex(m=>m.id===message.id);if(fi>=0){const _old=msgs[fi];msgs[fi]=message;refreshPreviewAfterEdit(noteId,_old,message)}if(state.currentNoteId===noteId)scheduleRender(noteId)}
   else if(upd['message-deleted']){const{noteId,msgId,eid}=upd['message-deleted'];const msgs=state.messages[noteId]||[];const idx=eid?msgs.findIndex(m=>m.meta&&m.meta.eid===eid):-1;const fi=idx>=0?idx:msgs.findIndex(m=>m.id===msgId);const removed=fi>=0?msgs[fi]:null;if(fi>=0)msgs.splice(fi,1);if(removed&&removed.import&&state.notes[noteId]){let prior=null;for(let i=msgs.length-1;i>=0;i--){if(!isArtDeleteControl(msgs[i].text)&&!isHiddenCallMsg(msgs[i])){prior=msgs[i];break}}state.notes[noteId].lastAuthor=prior?prior.author:null;state.notes[noteId].lastPreview=prior?prior.text:null;scheduleNoteList()}if(state.currentNoteId===noteId){renderPinSurface(noteId);scheduleRender(noteId)}}
   else if(upd['search-result']){const{reqId,query,hits,capped}=upd['search-result'];if(reqId!==state.searchReqInFlight)return;if(String(query||'')!==state.searchQuery)return;state.searchMessageHits=Array.isArray(hits)?hits:[];state.searchMessageCapped=!!capped;if(state.searchQuery)renderSidebarSearchResults()}
   else if(upd['profile-lookup-result']){const{reqId,ship,status}=upd['profile-lookup-result'];if(state.profileLookupInFlight[reqId]!==ship)return;
@@ -3205,17 +3536,17 @@ function handleUpdate(upd){
     else if(state.currentNoteId===newId)scheduleRender(newId);
     renderNoteList()}
   else if(upd['wallet-update']){wallet.transactions=upd['wallet-update'].map(tx=>({type:tx.type,who:tx.counterparty,amount:tx.amount,time:new Date(tx.timestamp).toLocaleString(),ts:Number(new Date(tx.timestamp)),txid:tx.txHash}));renderWalletNotes()}
-  else if(upd['gossip-message']){const{message,hops}=upd['gossip-message'];const nid=message.noteId||'cover';/* our own gossip/cover post confirms its grey row here, the same way %new-message does for other notes */const _nbRec=reconcilePendingSend(message.noteId?message:Object.assign({},message,{noteId:nid}));const msgEid=message.meta&&message.meta.eid||null;state.gossipHops[message.id]=hops;if(!state.messages[nid])state.messages[nid]=[];const nenvs=state.gossipEnvelopes[nid]||{};delete nenvs[message.id];if(msgEid)delete nenvs[msgEid];state.gossipEnvelopes[nid]=nenvs;const nfetch=state.gossipFetching[nid];if(nfetch){nfetch.delete(message.id);if(msgEid)nfetch.delete(msgEid)}const isDup=state.messages[nid].some(m=>(msgEid&&m.meta&&m.meta.eid===msgEid)||m.id===message.id);if(!isDup){state.messages[nid].push(message);const visible=coverMsgVisible(message);if(state.currentNoteId===nid&&visible&&!_nbRec){const isOwn=message.author===('~'+api.ship);appendMessage(message,isOwn)}else if(state.currentNoteId!==nid&&visible&&!isPinnedUnreadNote(nid))state.notifications.add(nid)}const visible=coverMsgVisible(message);if(visible&&state.notes[nid]){state.notes[nid].lastAuthor=message.author;state.notes[nid].lastPreview=message.text}if(nid==='cover'&&visible)state.coverPreview={author:message.author,preview:message.text};markOpenNoteReadSoon(nid);scheduleNoteList()}
-  else if(upd['gossip-envelope']){const{noteId,envelope,hops}=upd['gossip-envelope'];const nid=noteId||'cover';const envEid=envelope.meta&&envelope.meta.eid||null;if((state.messages[nid]||[]).some(m=>(envEid&&m.meta&&m.meta.eid===envEid)||m.id===envelope.id))return;const nenvs=state.gossipEnvelopes[nid]||{};const envKey=envEid||envelope.id;if(nenvs[envKey])return;envelope._eid=envEid;nenvs[envKey]=envelope;state.gossipEnvelopes[nid]=nenvs;state.gossipHops[envelope.id]=hops;const shell={id:envelope.id,noteId:nid,author:envelope.author,text:null};fetchTopWindowEnvelopes(nid);if(state.currentNoteId!==nid&&coverMsgVisible(shell)&&!isPinnedUnreadNote(nid))state.notifications.add(nid);markOpenNoteReadSoon(nid);scheduleNoteList()}
-  else if(upd['envelope-list']){const{noteId,envelopes}=upd['envelope-list'];const existingMsgs=state.messages[noteId]||[];const existingIds=new Set(existingMsgs.map(m=>m.id));const existingEids=new Set(existingMsgs.filter(m=>m.meta&&m.meta.eid).map(m=>m.meta.eid));const nenvs=state.gossipEnvelopes[noteId]||{};for(const env of envelopes){const eeid=env.meta&&env.meta.eid||null;const envKey=eeid||env.id;if(existingIds.has(env.id)||(eeid&&existingEids.has(eeid))||nenvs[envKey])continue;env._eid=eeid;nenvs[envKey]=env}state.gossipEnvelopes[noteId]=nenvs;const fetched=fetchTopWindowEnvelopes(noteId);if(fetched>0)scheduleNoteList()}
-  else if(upd['gossip-msg-unavailable']){/* The author no longer holds this body (deleted, or never had it). Remember it for this session so fetchGossipContent stops re-requesting it, and settle the in-flight fetch so the loading bar clears. Keys mirror fetchGossipContent: the eid when present, otherwise the millisecond id. No render: an unfetched envelope is not drawn. */const d=upd['gossip-msg-unavailable'];const nid=d.noteId||'cover';const key=d.eid||d.msgId;if(!state.gossipUnavailable[nid])state.gossipUnavailable[nid]=new Set();state.gossipUnavailable[nid].add(key);const nf=state.gossipFetching[nid];if(nf&&nf.has(key)){nf.delete(key);state.gossipPending[nid]=Math.max(0,(state.gossipPending[nid]||1)-1);if(state.gossipPending[nid]===0)hideGossipLoading()}}
-  else if(upd['cover-msg-content']){const{noteId,message:msg}=upd['cover-msg-content'];const nid=noteId||'cover';markOpenNoteReadSoon(nid);if(state.currentNoteId===nid)ScrollCo.bump();const msgEid=msg.meta&&msg.meta.eid||null;const nfetch=state.gossipFetching[nid];if(nfetch){nfetch.delete(msg.id);if(msgEid)nfetch.delete(msgEid)}const nenvs=state.gossipEnvelopes[nid]||{};delete nenvs[msg.id];if(msgEid)delete nenvs[msgEid];state.gossipEnvelopes[nid]=nenvs;if(!state.messages[nid])state.messages[nid]=[];const isDup=state.messages[nid].some(m=>(msgEid&&m.meta&&m.meta.eid===msgEid)||m.id===msg.id);let _appendedGossipText=false;if(!isDup){state.messages[nid].push(msg);const visible=coverMsgVisible(msg);const _isGossipy=nid==='cover'||(state.notes[nid]&&state.notes[nid].type==='gossip');if(_isGossipy&&state.currentNoteId===nid&&visible){const _isOwn=msg.author===('~'+api.ship);appendMessage(msg,_isOwn);_appendedGossipText=true}/* No notification here. A NEW gossip message is already announced by its envelope (gossip-envelope handler). Content arrival also serves history hydration, reloads and refetches, so notifying here marked notes unread for posts already seen. */if(nid==='cover'){const _cm=(state.messages['cover']||[]).filter(coverMsgVisible);if(_cm.length){const _nw=_cm.reduce((a,b)=>b.id>a.id?b:a);state.coverPreview={author:_nw.author,preview:_nw.text}}}}state.gossipPending[nid]=Math.max(0,(state.gossipPending[nid]||1)-1);if(state.gossipPending[nid]===0){hideGossipLoading();if(state.currentNoteId===nid&&!_appendedGossipText)scheduleRender(nid);if(state.notes[nid]){const msgs=state.messages[nid]||[];if(msgs.length){const newest=msgs.reduce((a,b)=>b.timestamp>a.timestamp?b:a);state.notes[nid].lastPreview=newest.text;state.notes[nid].lastAuthor=newest.author}}scheduleNoteList()}if(state.pendingGossipRef&&state.pendingGossipRef.noteId===nid){const pr=state.pendingGossipRef;const match=(msgEid&&pr.eid&&msgEid===pr.eid)||String(msg.id)===pr.msgId;if(match){clearTimeout(pr.timer);state.pendingGossipRef=null;setTimeout(function(){scrollToGossipMsg(pr.msgId,pr.eid)},400)}}}
+  else if(upd['gossip-message']){const{message,hops}=upd['gossip-message'];const nid=message.noteId||'cover';if(_stage)stageSawMessage(nid,message.author,message.id);/* our own gossip/cover post confirms its grey row here, the same way %new-message does for other notes */const _nbRec=reconcilePendingSend(message.noteId?message:Object.assign({},message,{noteId:nid}));const msgEid=message.meta&&message.meta.eid||null;state.gossipHops[message.id]=hops;if(!state.messages[nid])state.messages[nid]=[];const nenvs=state.gossipEnvelopes[nid]||{};delete nenvs[message.id];if(msgEid)delete nenvs[msgEid];state.gossipEnvelopes[nid]=nenvs;const nfetch=state.gossipFetching[nid];if(nfetch){nfetch.delete(message.id);if(msgEid)nfetch.delete(msgEid)}const isDup=state.messages[nid].some(m=>(msgEid&&m.meta&&m.meta.eid===msgEid)||m.id===message.id);if(!isDup){state.messages[nid].push(message);const visible=coverMsgVisible(message);if(state.currentNoteId===nid&&visible&&!_nbRec){const isOwn=message.author===('~'+api.ship);appendMessage(message,isOwn)}else if(state.currentNoteId!==nid&&visible&&!isPinnedUnreadNote(nid))state.notifications.add(nid)}const visible=coverMsgVisible(message);if(visible&&state.notes[nid]){state.notes[nid].lastAuthor=message.author;state.notes[nid].lastPreview=message.text}if(nid==='cover'&&visible)state.coverPreview={author:message.author,preview:message.text};markOpenNoteReadSoon(nid);scheduleNoteList()}
+  else if(upd['gossip-envelope']){const{noteId,envelope,hops}=upd['gossip-envelope'];const nid=noteId||'cover';const envEid=envelope.meta&&envelope.meta.eid||null;if(meshEnvelopeEdited(nid,envelope,envEid))return;if((state.messages[nid]||[]).some(m=>(envEid&&m.meta&&m.meta.eid===envEid)||m.id===envelope.id))return;const nenvs=state.gossipEnvelopes[nid]||{};const envKey=envEid||envelope.id;if(nenvs[envKey])return;envelope._eid=envEid;nenvs[envKey]=envelope;state.gossipEnvelopes[nid]=nenvs;state.gossipHops[envelope.id]=hops;const shell={id:envelope.id,noteId:nid,author:envelope.author,text:null};fetchTopWindowEnvelopes(nid);if(state.currentNoteId!==nid&&coverMsgVisible(shell)&&!isPinnedUnreadNote(nid))state.notifications.add(nid);markOpenNoteReadSoon(nid);scheduleNoteList()}
+  else if(upd['envelope-list']){const{noteId,envelopes}=upd['envelope-list'];const existingMsgs=state.messages[noteId]||[];const existingIds=new Set(existingMsgs.map(m=>m.id));const existingEids=new Set(existingMsgs.filter(m=>m.meta&&m.meta.eid).map(m=>m.meta.eid));const nenvs=state.gossipEnvelopes[noteId]||{};for(const env of envelopes){const eeid=env.meta&&env.meta.eid||null;const envKey=eeid||env.id;if(existingIds.has(env.id)||(eeid&&existingEids.has(eeid))||nenvs[envKey])continue;env._eid=eeid;nenvs[envKey]=env}state.gossipEnvelopes[noteId]=nenvs;meshEnvelopesArrived(noteId);BodyCache.purgeSoon(noteId);const fetched=fetchTopWindowEnvelopes(noteId);if(fetched>0)scheduleNoteList()}
+  else if(upd['gossip-msg-unavailable']){/* The author no longer holds this body (deleted, or never had it). Remember it for this session so fetchGossipContent stops re-requesting it, and settle the in-flight fetch so the loading bar clears. Keys mirror fetchGossipContent: the eid when present, otherwise the millisecond id. Redraw so its placeholder row goes, and drop any cached copy. */const d=upd['gossip-msg-unavailable'];const nid=d.noteId||'cover';const key=d.eid||d.msgId;if(!state.gossipUnavailable[nid])state.gossipUnavailable[nid]=new Set();state.gossipUnavailable[nid].add(key);BodyCache.del(nid,String(key));settleGossipFetch(nid,[key]);maybeHideGossipLoading();if(state.currentNoteId===nid)scheduleRender(nid)}
+  else if(upd['cover-msg-content']){const{noteId,message:msg}=upd['cover-msg-content'];const nid=noteId||'cover';markOpenNoteReadSoon(nid);if(state.currentNoteId===nid)ScrollCo.bump();const msgEid=msg.meta&&msg.meta.eid||null;settleGossipFetch(nid,[msg.id,msgEid]);const nenvs=state.gossipEnvelopes[nid]||{};const _cacheEnv=(msgEid&&nenvs[msgEid])||nenvs[msg.id]||null;delete nenvs[msg.id];if(msgEid)delete nenvs[msgEid];state.gossipEnvelopes[nid]=nenvs;if(!state.messages[nid])state.messages[nid]=[];const isDup=state.messages[nid].some(m=>(msgEid&&m.meta&&m.meta.eid===msgEid)||m.id===msg.id);let _appendedGossipText=false;if(isDup)meshReplaceEdited(nid,msg,msgEid);if(!isDup){state.messages[nid].push(msg);if(!_bodyFromCache&&msg.author!==('~'+api.ship))BodyCache.put(nid,String(msgEid||msg.id),msg,_cacheEnv&&_cacheEnv.contentHash);const visible=coverMsgVisible(msg);const _isGossipy=nid==='cover'||(state.notes[nid]&&state.notes[nid].type==='gossip');if(_isGossipy&&state.currentNoteId===nid&&visible){const _isOwn=msg.author===('~'+api.ship);/* a placeholder row already holds this post's place: redraw in place rather than append at the bottom */const _phId=msgDomId(msg,nid);if(document.getElementById(_phId)||document.getElementById(_phId+'-ta'))scheduleRender(nid);else{appendMessage(msg,_isOwn);_appendedGossipText=true}}/* No notification here. A NEW gossip message is already announced by its envelope (gossip-envelope handler). Content arrival also serves history hydration, reloads and refetches, so notifying here marked notes unread for posts already seen. */if(nid==='cover'){const _cm=(state.messages['cover']||[]).filter(coverMsgVisible);if(_cm.length){const _nw=_cm.reduce((a,b)=>b.id>a.id?b:a);state.coverPreview={author:_nw.author,preview:_nw.text}}}}/* gossipPending counts only the visit's first (priority) batch; settleGossipFetch above already took this post off it */if(!state.gossipPending[nid]){maybeHideGossipLoading();if(state.currentNoteId===nid&&!_appendedGossipText)scheduleRender(nid);if(state.notes[nid]){const msgs=state.messages[nid]||[];if(msgs.length){const newest=msgs.reduce((a,b)=>b.timestamp>a.timestamp?b:a);state.notes[nid].lastPreview=newest.text;state.notes[nid].lastAuthor=newest.author}}scheduleNoteList()}if(state.pendingGossipRef&&state.pendingGossipRef.noteId===nid){const pr=state.pendingGossipRef;const match=(msgEid&&pr.eid&&msgEid===pr.eid)||String(msg.id)===pr.msgId;if(match){clearTimeout(pr.timer);state.pendingGossipRef=null;setTimeout(function(){scrollToGossipMsg(pr.msgId,pr.eid)},400)}}}
   else if(upd['rumor-message']){/* %Rumors removed from UI — ignore rumor traffic so no phantom %GOSSIP notification dot */}
   else if(upd['mention-update']){const{noteId,mentions}=upd['mention-update'];if(!state.mentions[noteId])state.mentions[noteId]=[];for(const m of mentions){const mEid=m.eid||null;const dup=state.mentions[noteId].some(x=>(mEid&&x.eid&&x.eid===mEid)||x.id===m.id);if(!dup)state.mentions[noteId].push({id:m.id,eid:mEid,author:m.author})}scheduleNoteList()}
   else if(upd['attention-update']){const{noteId,items,full}=upd['attention-update'];const mapped=(items||[]).map(it=>({kind:it.kind,targetKind:it.targetKind,eid:it.eid||null,msgId:(it.msgId!=null?it.msgId:null),aid:it.aid||null,author:it.author,when:it.when}));if(full){state.attention[noteId]=mapped}else{if(!state.attention[noteId])state.attention[noteId]=[];for(const it of mapped){const dup=state.attention[noteId].some(x=>(it.eid&&x.eid&&x.eid===it.eid)||(it.msgId!=null&&x.targetKind==='message'&&x.msgId===it.msgId)||(it.aid&&x.aid===it.aid)||(x.kind===it.kind&&x.author===it.author&&x.when===it.when));if(!dup)state.attention[noteId].push(it)}}scheduleNoteList()}
   else if(upd['build-stamp']){_nbShipBuild=String(upd['build-stamp']||'').trim()||null;renderBuildBadge()}
-  else if(upd['call-snap']){if(applyCallSnap(upd['call-snap'])){updateCallUI();scheduleNoteList()}}
-  else if(upd['call-list']){applyCallList(upd['call-list']);updateCallUI();scheduleNoteList()}
+  else if(upd['call-snap']){if(applyCallSnap(upd['call-snap'])){updateCallUI();scheduleNoteList();if(_stage)stageSync()}}
+  else if(upd['call-list']){applyCallList(upd['call-list']);updateCallUI();scheduleNoteList();if(_stage)stageSync()}
   // call moderation: one call's record (revision-ordered), or the visible set on hydration
   else if(upd['call-mod-snap']){if(applyCallModSnap(upd['call-mod-snap']))updateCallUI()}
   else if(upd['call-mod-list']){applyCallModList(upd['call-mod-list']);updateCallUI()}
@@ -3367,7 +3698,8 @@ async function openNote(id,opts){
   /* each open serves the capped tail again, so the control must come back with it */
   delete _historyAsked[arguments[0]];
   // leaving the note a staged artifact belongs to puts it back first: its place goes next
-  if(_stage&&_stage.noteId&&_stage.noteId!==id&&(_stage.kind==='frame'||_stage.kind==='legacy'))stageLeave();
+  // (except for the stage's own DM window, which keeps it up: see stageOpenDm)
+  if(_stage&&_stage.noteId&&_stage.noteId!==id&&(_stage.kind==='frame'||_stage.kind==='legacy')&&!(opts&&opts.keepStage))stageLeave();
   // Manual or unrelated navigation cancels a pending DM transition. Covers every route
   // into openNote, not just sidebar clicks. Our own internal hop is authorised one-shot.
   if(state.pendingDmTransition&&!dmTransitionClaims(id))dmTransitionClear();
@@ -3406,6 +3738,8 @@ async function openNote(id,opts){
   document.getElementById('shareBtn').style.display=canShareNote(state.notes[id])?'block':'none';
   const _dw=document.getElementById('dialWrap');if(_dw)_dw.style.display=isGossipNote(id)?'':'none';
   const chatMessages=document.getElementById('chatMessages');destroyPluginFramesWithin(chatMessages);chatMessages.innerHTML='';
+  // Cover/gossip: veil the message area until the first posts and their pictures are in
+  if(isMeshTimeline(id))ChatVeil.show(id);else ChatVeil.hide();
   // render the anchored surface for this note (hides if none / unresolved / unsupported).
   // tears down any previous note's anchored app iframe + bridge.
   renderPinSurface(id);
@@ -3415,7 +3749,11 @@ async function openNote(id,opts){
   // read cursor, decides unread-divider vs open-bottom. cover always opens bottom;
   // ars-rumors keeps its newest-first divider/scroll behavior.
   const _durableUnread=!isPinnedUnreadNote(id)&&((state.noteUnreadActivity[id]||0)>(state.noteRead[id]||0));
-  const _openTarget=searchNavigationForNote(id)?'preserve':(isGossipNote(id)?'bottom':id==='ars-rumors'?'unread':(_durableUnread?'unread':'bottom'));
+  // Cover and user gossip open on their oldest unread post too ('unread' falls back to
+  // the bottom when there is none). Their first render waits for the envelope list --
+  // see meshDeferOpen -- and the visit's first fetch batch is prioritised.
+  const _openTarget=searchNavigationForNote(id)?'preserve':(isMeshTimeline(id)?'unread':isGossipNote(id)?'bottom':id==='ars-rumors'?'unread':(_durableUnread?'unread':'bottom'));
+  if(isMeshTimeline(id))_meshOpenBatch[id]=true;
   // record + pre-pin (bottom intent) so cold-cache backfill stays put before the snapshot
   ScrollCo.beginOpen(id,_openTarget);
   await api.poke('noltbook','noltbook-action',{action:'switch-note',data:{id}});
@@ -3426,7 +3764,9 @@ async function openNote(id,opts){
   state.currentNoteSub=subId;
   // messages already cached: consume the intent now. Otherwise the message-list
   // snapshot handler consumes it when it arrives.
-  if(state.messages[id]){ScrollCo.consumeOpenIntent(id)}
+  // (a Cover/gossip snapshot that landed during the await above has already armed
+  // meshDeferOpen, which waits for its envelope list: leave the open to it)
+  if(state.messages[id]&&!(isMeshTimeline(id)&&_meshOpenTimer)){if(ScrollCo.consumeOpenIntent(id)&&isMeshTimeline(id))fetchTopWindowEnvelopes(id);if(isMeshTimeline(id)&&!state.gossipPending[id]&&!_meshBatchDeferred[id])meshFirstScreen(id)}
   renderNoteList();
   updateCallUI();
   updateMuteUI();
@@ -3564,7 +3904,7 @@ function retryHost(noteId){
   setTimeout(function(){
     delete state.retryingHosts[noteId];
     if(state.currentNoteId===noteId&&state.noteHostStatus[noteId]==='host-unreachable')updateMuteUI();
-  },8000);
+  },12000);  // the agent's ~s12 host probe
 }
 function forkGroup(noteId){
   const note=state.notes[noteId];
@@ -3573,7 +3913,7 @@ function forkGroup(noteId){
   if(!note||(note.type!=='group'&&note.type!=='document'))return;
   const lin=state.noteLineage[noteId]||{};
   const nextV=(lin.forkVersion||1)+1;
-  const ov=document.createElement('div');
+  const ov=document.createElement('div');ov.className='nb-fork-overlay';
   ov.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:9999';
   const m=document.createElement('div');
   m.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--bg2);border:1px solid var(--border);padding:1rem;z-index:10000;min-width:340px;max-width:440px;display:flex;flex-direction:column;gap:.7rem';
@@ -3619,19 +3959,441 @@ function isGossipNote(noteId){
   const n=state.notes[noteId];
   return n&&n.type==='gossip';
 }
-function fetchGossipContent(noteId,msgId,author,eid){
+// ===== Cover / user-gossip post text: first batch, background fill, browser cache =====
+// Opening a note asks first for the ~20 posts nearest where the reader lands (the oldest
+// unread post, else the bottom). The rest of the top-100 window follows in the
+// background, a few at a time, without waiting for a scroll; placeholder rows hold their
+// places meanwhile. Only that first batch shows the loading bar. A post whose author does
+// not answer in GOSSIP_FETCH_MS loses its placeholder and is not asked for again for
+// GOSSIP_STALL_MS. Keys mirror the rest of this code: the eid when present, else the id.
+const GOSSIP_FIRST=20;          // the visit's first batch
+const GOSSIP_BG_INFLIGHT=6;     // background requests outstanding at once
+const GOSSIP_FETCH_MS=12000;
+const GOSSIP_STALL_MS=120000;
+const _meshOpenBatch={};        // nid -> true until the visit's first queue is built
+const _gossipQueue={};          // nid -> [{id,author,eid,key,envKey,order,rank}]
+const _gossipPri={};            // nid -> Set(key): first-batch requests still out
+const _gossipTimers={};         // nid|key -> timeout
+const _gossipStalled={};        // nid -> {key: ms}
+let _gossipBgInflight=0;
+let _bodyFromCache=false;       // set while a cached body replays through the handler
+function gossipBodyGone(nid,key){
+  if(state.gossipUnavailable[nid]&&state.gossipUnavailable[nid].has(key))return true;
+  const st=_gossipStalled[nid]&&_gossipStalled[nid][key];
+  return !!(st&&Date.now()-st<GOSSIP_STALL_MS);
+}
+// pri (default true: a direct ask, e.g. a ref being opened, is waited on) counts toward
+// the loading bar; background asks count toward GOSSIP_BG_INFLIGHT instead.
+function fetchGossipContent(noteId,msgId,author,eid,pri){
+  if(pri===undefined)pri=true;
   if(!state.gossipFetching[noteId])state.gossipFetching[noteId]=new Set();
   const dedup=eid||msgId;
   // the author already said it does not hold this body: asking again would only
   // repeat a futile round trip (session-only; a reload asks once more)
-  if(state.gossipUnavailable[noteId]&&state.gossipUnavailable[noteId].has(dedup))return;
-  if(state.gossipFetching[noteId].has(dedup))return;
+  if(state.gossipUnavailable[noteId]&&state.gossipUnavailable[noteId].has(dedup))return false;
+  if(state.gossipFetching[noteId].has(dedup))return false;
   state.gossipFetching[noteId].add(dedup);
-  state.gossipPending[noteId]=(state.gossipPending[noteId]||0)+1;
-  if(state.gossipPending[noteId]>1&&state.currentNoteId===noteId)showGossipLoading(noteId);
+  if(pri){
+    if(!_gossipPri[noteId])_gossipPri[noteId]=new Set();
+    _gossipPri[noteId].add(dedup);
+    state.gossipPending[noteId]=(state.gossipPending[noteId]||0)+1;
+    if(state.gossipPending[noteId]>1&&state.currentNoteId===noteId)showGossipLoading(noteId);
+  }else _gossipBgInflight++;
+  const tk=noteId+'|'+dedup;
+  _gossipTimers[tk]=setTimeout(function(){
+    delete _gossipTimers[tk];
+    if(!(state.gossipFetching[noteId]&&state.gossipFetching[noteId].has(dedup)))return;
+    if(!_gossipStalled[noteId])_gossipStalled[noteId]={};
+    _gossipStalled[noteId][dedup]=Date.now();
+    settleGossipFetch(noteId,[dedup]);
+    maybeHideGossipLoading();
+    if(state.currentNoteId===noteId)scheduleRender(noteId);
+  },GOSSIP_FETCH_MS);
   const data={noteId:noteId,author:author,msgId:msgId};
   if(eid)data.eid=eid;
-  api.poke('noltbook','noltbook-action',{action:'fetch-cover-msg',data:data});
+  // Remote scry first when the post can be named -- its eid and content hash, both off
+  // its envelope -- and its author is not known to lack it: the author's ship answers
+  // from its published namespace, no flow is opened. No answer in SCRY_WAIT_MS: withdraw
+  // that read and ask the author directly (the lane-pooled poke) instead.
+  const env=(state.gossipEnvelopes[noteId]||{})[dedup];
+  const h=env&&env.contentHash;
+  if(eid&&h&&h!=='0v0'&&!scryNo(author)&&author!==('~'+api.ship)){
+    const sq={noteId:noteId,author:author,eid:eid,hash:h};
+    api.poke('noltbook','noltbook-action',{action:'mesh-scry',data:Object.assign({cancel:false},sq)});
+    _scryTimers[tk]={author:author,t:setTimeout(function(){
+      delete _scryTimers[tk];
+      if(!(state.gossipFetching[noteId]&&state.gossipFetching[noteId].has(dedup)))return;
+      api.poke('noltbook','noltbook-action',{action:'mesh-scry',data:Object.assign({cancel:true},sq)});
+      api.poke('noltbook','noltbook-action',{action:'fetch-cover-msg',data:data});
+      scryMissed(author);
+    },SCRY_WAIT_MS)};
+  }else api.poke('noltbook','noltbook-action',{action:'fetch-cover-msg',data:data});
+  return true;
+}
+// Remote-scry bookkeeping. An author whose ship answered a read is known to publish; one
+// that missed twice without ever answering is asked directly from then on, remembered in
+// this browser for a day (it may update). Only who publishes is kept, never content.
+const SCRY_WAIT_MS=4000;
+const SCRY_NO_KEY='noltbook-scry-no-v1';
+const _scryTimers={};           // nid|key -> {author,t}
+const _scryHit={};              // author -> true
+const _scryMissN={};            // author -> misses this page
+let _scryNoMap=null;
+function scryNoLoad(){
+  if(_scryNoMap)return _scryNoMap;
+  _scryNoMap={};
+  try{const v=JSON.parse(localStorage.getItem(SCRY_NO_KEY)||'{}');if(v&&typeof v==='object')_scryNoMap=v}catch(e){}
+  return _scryNoMap;
+}
+function scryNo(author){
+  const t=scryNoLoad()[author];
+  return !!(t&&Date.now()-t<86400000);
+}
+function scryMissed(author){
+  if(_scryHit[author])return;
+  _scryMissN[author]=(_scryMissN[author]||0)+1;
+  if(_scryMissN[author]<2)return;
+  scryNoLoad()[author]=Date.now();
+  try{localStorage.setItem(SCRY_NO_KEY,JSON.stringify(_scryNoMap))}catch(e){}
+}
+// one answer -- the text, "unavailable", or the timeout -- settles one request
+function settleGossipFetch(nid,keys){
+  const nf=state.gossipFetching[nid];
+  for(const k of keys){
+    if(k==null||!(nf&&nf.has(k)))continue;
+    nf.delete(k);
+    const tk=nid+'|'+k;
+    if(_gossipTimers[tk]){clearTimeout(_gossipTimers[tk]);delete _gossipTimers[tk]}
+    // answered while its remote-scry read was still the only ask: that author publishes
+    const sc=_scryTimers[tk];
+    if(sc){clearTimeout(sc.t);delete _scryTimers[tk];_scryHit[sc.author]=true;if(scryNo(sc.author)){delete scryNoLoad()[sc.author];try{localStorage.setItem(SCRY_NO_KEY,JSON.stringify(_scryNoMap))}catch(e){}}}
+    const ps=_gossipPri[nid];
+    if(ps&&ps.has(k)){ps.delete(k);state.gossipPending[nid]=Math.max(0,(state.gossipPending[nid]||1)-1)}
+    else _gossipBgInflight=Math.max(0,_gossipBgInflight-1);
+  }
+  if(nid===state.currentNoteId&&!state.gossipPending[nid])meshFirstScreen(nid);
+  pumpGossipFetches();
+}
+function maybeHideGossipLoading(){if(!state.gossipPending[state.currentNoteId])hideGossipLoading()}
+// still worth asking for: its envelope is still waiting, nothing is out for it, and it
+// is not known gone
+function gossipWanted(nid,it){
+  if(!(state.gossipEnvelopes[nid]||{})[it.envKey])return false;
+  if(state.gossipFetching[nid]&&state.gossipFetching[nid].has(it.key))return false;
+  return !gossipBodyGone(nid,it.key);
+}
+// background fill: the open note's queue first
+function pumpGossipFetches(){
+  const nids=Object.keys(_gossipQueue);
+  if(!nids.length)return;
+  nids.sort(function(a,b){return (b===state.currentNoteId)-(a===state.currentNoteId)});
+  for(const nid of nids){
+    const q=_gossipQueue[nid];
+    if(!q)continue;
+    while(q.length&&_gossipBgInflight<GOSSIP_BG_INFLIGHT){
+      const it=q.shift();
+      if(!gossipWanted(nid,it))continue;
+      if(applyCachedBody(nid,it))continue;
+      fetchGossipContent(nid,it.id,it.author,it.eid,false);
+    }
+    if(!q.length&&_gossipQueue[nid]===q)delete _gossipQueue[nid];
+    if(_gossipBgInflight>=GOSSIP_BG_INFLIGHT)break;
+  }
+}
+// A cached body replays through the normal content handler, as if the author had just
+// answered. A known content hash that differs from the cached one means the post changed
+// since: the entry is dropped and the text asked for again.
+function applyCachedBody(nid,it){
+  const ck=String(it.eid||it.id);
+  const rec=BodyCache.get(nid,ck);
+  if(!rec)return false;
+  const env=(state.gossipEnvelopes[nid]||{})[it.envKey];
+  const eh=env&&env.contentHash;
+  if(eh&&eh!=='0v0'&&rec.h&&rec.h!=='0v0'&&rec.h!==eh){BodyCache.del(nid,ck);return false}
+  // an edit since it was cached (+mesh-edit-take raised the envelope's revision)
+  const er=(env&&env.meta&&env.meta.rev)||0,cr=(rec.msg&&rec.msg.meta&&rec.msg.meta.rev)||0;
+  if(er>cr){BodyCache.del(nid,ck);return false}
+  BodyCache.touch(rec);
+  _bodyFromCache=true;
+  try{handleUpdate({'cover-msg-content':{noteId:nid,message:rec.msg}})}finally{_bodyFromCache=false}
+  return true;
+}
+// An author edited a post: their ship's %remote-mesh-edit reached ours, which sends the
+// same envelope again with a higher revision and its content hash cleared. A post already
+// shown keeps its old text until the new text arrives from the author (meshReplaceEdited
+// then swaps it in place); its cached copy is dropped. An unfetched envelope is replaced.
+// Returns true when the envelope was handled here.
+function meshEnvelopeEdited(nid,env,eid){
+  const rev=(env.meta&&env.meta.rev)||0;
+  if(!rev)return false;
+  const key=eid||env.id;
+  const m=(state.messages[nid]||[]).find(x=>(eid&&x.meta&&x.meta.eid===eid)||x.id===env.id);
+  if(m){
+    if(((m.meta&&m.meta.rev)||0)>=rev)return true;
+    BodyCache.del(nid,String(key));
+    if(state.gossipUnavailable[nid])state.gossipUnavailable[nid].delete(key);
+    fetchGossipContent(nid,env.id,env.author,eid,false);
+    return true;
+  }
+  const nenvs=state.gossipEnvelopes[nid];
+  const old=nenvs&&nenvs[key];
+  if(old&&((old.meta&&old.meta.rev)||0)<rev){env._eid=eid;nenvs[key]=env;BodyCache.del(nid,String(key));return true}
+  return false;
+}
+// the new text of an edited post replaces the old in place -- a higher revision only
+function meshReplaceEdited(nid,msg,eid){
+  const msgs=state.messages[nid]||[];
+  const i=msgs.findIndex(m=>(eid&&m.meta&&m.meta.eid===eid)||m.id===msg.id);
+  if(i<0)return;
+  const old=msgs[i];
+  if(!(((msg.meta&&msg.meta.rev)||0)>((old.meta&&old.meta.rev)||0)))return;
+  msgs[i]=msg;
+  if(!_bodyFromCache&&msg.author!==('~'+api.ship))BodyCache.put(nid,String(eid||msg.id),msg,'');
+  refreshPreviewAfterEdit(nid,old,msg);
+  if(state.currentNoteId===nid)scheduleRender(nid);
+}
+// A Cover/gossip snapshot arrives as message-list, then envelope-list (only when there
+// are envelopes), then hop counts. The unread boundary needs the envelopes, so the open
+// render waits for envelope-list -- or 150 ms when none comes -- then builds the visit's
+// first fetch batch around that boundary.
+let _meshOpenTimer=null;
+// notes whose open batch waits for the browser cache to load (fetchTopWindowEnvelopes)
+const _meshBatchDeferred={};
+function meshOpenNow(noteId){
+  _meshOpenTimer=null;
+  if(state.currentNoteId!==noteId)return;
+  if(ScrollCo.consumeOpenIntent(noteId))fetchTopWindowEnvelopes(noteId);
+  if(!state.gossipPending[noteId]&&!_meshBatchDeferred[noteId])meshFirstScreen(noteId);
+}
+function meshDeferOpen(noteId){
+  if(!isMeshTimeline(noteId)||!ScrollCo.hasOpenIntent(noteId))return false;
+  if(_meshOpenTimer)clearTimeout(_meshOpenTimer);
+  _meshOpenTimer=setTimeout(function(){meshOpenNow(noteId)},150);
+  return true;
+}
+function meshEnvelopesArrived(noteId){
+  if(!_meshOpenTimer||state.currentNoteId!==noteId||!ScrollCo.hasOpenIntent(noteId))return;
+  clearTimeout(_meshOpenTimer);
+  // a macrotask, so the hop counts that follow in the same delivery land first
+  _meshOpenTimer=setTimeout(function(){meshOpenNow(noteId)},0);
+}
+// Browser-side cache of other people's Cover/gossip post text. It lives only in this
+// browser (IndexedDB, one database per ship) and never on the ship. An entry is only
+// ever used while the ship still holds that post's envelope, so a deleted or expired post
+// never shows from it. Entries whose post the ship no longer holds are purged after the
+// note's envelope list arrives; entries unused for 60 days are purged once per page; a
+// note keeps at most 5,000 (the newest posts). Every failure (private window, blocked
+// storage) degrades to "no cache": the text is simply asked for, as before.
+const BodyCache=(function(){
+  const DAYS=60,CAP=5000,DAY=86400000;
+  let dbp=null;const mem={};const loading={};const purged={};
+  function open(){
+    if(dbp)return dbp;
+    dbp=new Promise(function(res){
+      try{
+        if(!window.indexedDB||!api.ship){res(null);return}
+        const r=indexedDB.open('noltbook-bodies-'+api.ship,1);
+        r.onupgradeneeded=function(){const s=r.result.createObjectStore('b',{keyPath:'k'});s.createIndex('nid','nid')};
+        r.onsuccess=function(){res(r.result)};
+        r.onerror=function(){res(null)};
+        r.onblocked=function(){res(null)};
+      }catch(e){res(null)}
+    });
+    return dbp;
+  }
+  function store(mode){return open().then(function(db){if(!db)return null;try{return db.transaction('b',mode).objectStore('b')}catch(e){return null}})}
+  function ready(nid){return !!mem[nid]}
+  function load(nid){
+    if(mem[nid])return Promise.resolve(mem[nid]);
+    if(loading[nid])return loading[nid];
+    loading[nid]=store('readonly').then(function(s){
+      return new Promise(function(res){
+        const m=new Map();
+        if(!s){res(m);return}
+        try{const rq=s.index('nid').getAll(nid);rq.onsuccess=function(){for(const r of rq.result||[])m.set(r.key,r);res(m)};rq.onerror=function(){res(m)}}catch(e){res(m)}
+      });
+    }).then(function(m){mem[nid]=m;delete loading[nid];return m},function(){const m=new Map();mem[nid]=m;delete loading[nid];return m});
+    return loading[nid];
+  }
+  function get(nid,key){const m=mem[nid];return m?(m.get(key)||null):null}
+  function put(nid,key,msg,h){
+    if(!key||!msg)return;
+    const rec={k:nid+'|'+key,nid:nid,key:key,msg:msg,h:h||'',ts:Number(msg.timestamp||msg.id)||0,used:Date.now()};
+    if(mem[nid])mem[nid].set(key,rec);
+    store('readwrite').then(function(s){if(s)try{s.put(rec)}catch(e){}});
+  }
+  function del(nid,key){
+    if(!key)return;
+    if(mem[nid])mem[nid].delete(key);
+    store('readwrite').then(function(s){if(s)try{s.delete(nid+'|'+key)}catch(e){}});
+  }
+  // record use at most once a day per entry, so reading does not mean writing
+  function touch(rec){
+    const now=Date.now();
+    if(now-(rec.used||0)<DAY)return;
+    rec.used=now;
+    store('readwrite').then(function(s){if(s)try{s.put(rec)}catch(e){}});
+  }
+  function purgeSoon(nid){
+    if(purged[nid])return;purged[nid]=true;
+    setTimeout(function(){load(nid).then(function(m){
+      const live=new Set();
+      for(const e of Object.values(state.gossipEnvelopes[nid]||{})){live.add(String(e.id));const ee=(e.meta&&e.meta.eid)||e._eid;if(ee)live.add(String(ee))}
+      for(const x of state.messages[nid]||[]){live.add(String(x.id));if(x.meta&&x.meta.eid)live.add(String(x.meta.eid))}
+      const keep=[];
+      for(const [key,rec] of Array.from(m)){if(!live.has(key))del(nid,key);else keep.push(rec)}
+      if(keep.length>CAP){keep.sort(function(a,b){return b.ts-a.ts});for(const r of keep.slice(CAP))del(nid,r.key)}
+    })},3000);
+  }
+  function purgeOld(){
+    store('readwrite').then(function(s){
+      if(!s)return;
+      const cut=Date.now()-DAYS*DAY;
+      try{const rq=s.openCursor();rq.onsuccess=function(){const c=rq.result;if(!c)return;if((c.value.used||0)<cut){if(mem[c.value.nid])mem[c.value.nid].delete(c.value.key);c.delete()}c.continue()}}catch(e){}
+    });
+  }
+  return {ready:ready,load:load,get:get,put:put,del:del,touch:touch,purgeSoon:purgeSoon,purgeOld:purgeOld};
+})();
+// Pictures on screen -- profile pictures, note icons, sigils -- for the loading screen and
+// the Cover/gossip open veil to wait on. Post content (anything inside .msg-body: shared
+// images, embeds) is never waited on: it can be large. A picture that failed in the last
+// day is not waited on either; it still loads normally, only nothing holds for it. That
+// record lives in this browser only (localStorage), never on the ship.
+const PicWatch=(function(){
+  const KEY='noltbook-pic-miss-v1',MISS_MS=24*60*60*1000,MAX=300;
+  const settled=new Set();let miss=null;
+  function load(){
+    if(miss)return miss;
+    try{miss=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){miss=null}
+    if(!miss||typeof miss!=='object')miss={};
+    const now=Date.now();for(const u in miss){if(!(now-miss[u]<MISS_MS))delete miss[u]}
+    return miss;
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(miss))}catch(e){}}
+  function missed(u){
+    if(!u)return;load();miss[u]=Date.now();
+    const ks=Object.keys(miss);
+    if(ks.length>MAX){ks.sort(function(a,b){return miss[a]-miss[b]});for(const k of ks.slice(0,ks.length-MAX))delete miss[k]}
+    save();
+  }
+  function ok(u){if(u&&load()[u]){delete miss[u];save()}}
+  function recentMiss(u){const t=load()[u];return !!t&&Date.now()-t<MISS_MS}
+  function watched(img){return !(img.closest&&img.closest('.msg-body'))}
+  function src(img){const u=img.getAttribute('src');return u&&u.indexOf('data:')!==0&&u.indexOf('blob:')!==0?u:null}
+  // load/error do not bubble, but a capturing listener on the document sees every <img>
+  document.addEventListener('load',function(e){const t=e.target;if(!t||t.tagName!=='IMG'||!watched(t))return;const u=src(t);if(u){settled.add(u);ok(u)}},true);
+  document.addEventListener('error',function(e){const t=e.target;if(!t||t.tagName!=='IMG'||!watched(t))return;const u=src(t);if(u){settled.add(u);missed(u)}},true);
+  // the addresses still loading among the pictures drawn on screen inside `roots`
+  function pending(roots){
+    const out=new Set();const vw=window.innerWidth,vh=window.innerHeight;
+    for(const root of roots){
+      if(!root)continue;
+      const rr=root.getBoundingClientRect();
+      const top=Math.max(0,rr.top),bot=Math.min(vh,rr.bottom);
+      for(const img of root.querySelectorAll('img')){
+        const u=src(img);
+        if(!u||settled.has(u)||!watched(img))continue;
+        if(img.complete){settled.add(u);continue}
+        if(recentMiss(u))continue;
+        const b=img.getBoundingClientRect();
+        if(b.width===0||b.height===0||b.bottom<=top||b.top>=bot||b.right<=0||b.left>=vw)continue;
+        if(getComputedStyle(img).visibility==='hidden')continue;
+        out.add(u);
+      }
+    }
+    return out;
+  }
+  return {pending:pending,missed:missed,recentMiss:recentMiss};
+})();
+// Loading screen: shown from the first paint until the note list has arrived, the opening
+// note's first screen is drawn (its first batch of posts answered), the Cover tile shows
+// its preview, and the pictures on screen have loaded or failed (see PicWatch). Never
+// longer than 5 s. A picture still missing then fades in where it belongs, as before.
+const Splash=(function(){
+  const CAP=5000;
+  let notes=false,screen=false,done=false,quiet=false,poll=null;
+  function hide(){
+    if(done)return;done=true;
+    if(poll){clearTimeout(poll);poll=null}
+    const s=document.getElementById('nbSplash');
+    if(s){s.classList.add('gone');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},400)}
+  }
+  // the Cover tile has something to show once a Cover post is loaded (or the ship sent its
+  // preview); wait until the sidebar has drawn it
+  function tileReady(){
+    if(state.currentNoteId!=='cover')return true;
+    const t=document.querySelector('.note-item[data-note-id="cover"] .note-preview');
+    if(!t||t.textContent.trim())return true;
+    return !state.coverPreview&&!getLastMessage('cover');
+  }
+  // a short poll, bounded by CAP: two quiet looks in a row, so a picture drawn by the
+  // render right after the first screen is still waited for
+  function settle(){
+    poll=null;if(done)return;
+    if(tileReady()&&PicWatch.pending([document.body]).size===0){if(quiet){hide();return}quiet=true}
+    else quiet=false;
+    poll=setTimeout(settle,120);
+  }
+  function check(){if(notes&&screen&&!done&&!poll)settle()}
+  setTimeout(hide,CAP);
+  return {notes:function(){notes=true;check()},firstScreen:function(){screen=true;check()},hide:hide,up:function(){return !done}};
+})();
+// Cover/gossip open veil: covers only the message area while a Cover or gossip note opens
+// after the loading screen is gone, until its first screen of posts is in and the pictures
+// on it have loaded or failed. Never longer than 2 s; then the placeholders show as before.
+// Other note types load from the ship at once and never get it.
+const ChatVeil=(function(){
+  const CAP=2000;
+  let nid=null,ready=false,quiet=false,cap=null,poll=null;
+  function node(){
+    let v=document.getElementById('chatVeil');
+    if(!v){
+      const chat=document.querySelector('.chat');if(!chat)return null;
+      v=document.createElement('div');v.id='chatVeil';v.className='chat-veil';v.setAttribute('aria-hidden','true');
+      v.innerHTML='<div class="nb-splash-bar"></div>';chat.appendChild(v);
+    }
+    return v;
+  }
+  function hide(){
+    nid=null;ready=false;quiet=false;
+    if(cap){clearTimeout(cap);cap=null}
+    if(poll){clearTimeout(poll);poll=null}
+    const v=document.getElementById('chatVeil');if(v)v.classList.remove('on');
+  }
+  function show(id){
+    hide();
+    if(Splash.up())return;
+    const v=node(),c=document.getElementById('chatMessages');
+    if(!v||!c)return;
+    v.style.top=c.offsetTop+'px';v.style.left=c.offsetLeft+'px';
+    v.style.width=c.offsetWidth+'px';v.style.height=c.offsetHeight+'px';
+    nid=id;v.classList.add('on');
+    cap=setTimeout(hide,CAP);
+  }
+  function check(){
+    poll=null;if(!nid)return;
+    if(PicWatch.pending([document.getElementById('chatMessages')]).size===0){if(quiet){hide();return}quiet=true}
+    else quiet=false;
+    poll=setTimeout(check,120);
+  }
+  function firstScreen(id){if(id!==nid||ready)return;ready=true;check()}
+  return {show:show,hide:hide,firstScreen:firstScreen,on:function(){return nid}};
+})();
+// the open note's first screen of Cover/gossip posts is in
+function meshFirstScreen(nid){
+  if(nid!==state.currentNoteId)return;
+  Splash.firstScreen();ChatVeil.firstScreen(nid);
+}
+// A thread-anchor copy gets the '-ta' suffix, as renderMsg does, so the canonical
+// msg-<id> stays unique for jumps and for the content handler's in-place check.
+function renderGossipPlaceholder(el,env,depth,isThreadAnchor){
+  const div=document.createElement('div');
+  div.className='msg msg-ph'+(depth>0?' depth-'+Math.min(depth,5):'');
+  div.id=msgDomId({id:env.id,author:env.author},state.currentNoteId)+(isThreadAnchor?'-ta':'');
+  div.setAttribute('aria-busy','true');
+  div.innerHTML=`<div style="display:flex;gap:.6rem;align-items:flex-start"><div class="msg-avatar">${avatarHtml(env.author)}</div><div class="msg-body"><div class="msg-header"><span class="msg-author" style="color:${shipColor(env.author)}">${escHtml(displayName(env.author))}</span></div><div class="msg-ph-line"></div></div></div>`;
+  el.appendChild(div);
+  state.lastMsgAuthor=null;state.lastMsgDepth=-1;
 }
 let _gossipDotsTimer=null;
 let _gossipTimeoutTimer=null;
@@ -3797,24 +4559,62 @@ function shouldFetchTopEnvelope(noteId,env,top){
 // cover/user-gossip note. The top window shifts (e.g. a new reply pulls an OLD
 // unfetched root into the top-100), so gating only the just-arrived envelope is
 // not enough — rescan the whole stored set whenever the window may have changed.
-// Computes the window once, skips already-resolved envelopes (by id or eid), and
-// relies on fetchGossipContent's own dedup. Returns the number of fetch calls.
-// No-op for ars-rumors / non-top-window notes. Stored envelopes are never deleted.
+// Computes the window once and skips already-resolved envelopes (by id or eid). Order:
+// nearest the landing point first -- from the unread boundary downwards, then the most
+// recently active of the rest (the bottom of the timeline upwards; a root ranks by its
+// thread's latest reply, so an old root with a new reply comes early). The first
+// GOSSIP_FIRST of a visit are asked for at once (or served from the browser cache); the
+// rest queue for pumpGossipFetches. Returns how many posts were asked for or queued.
+// No-op for ars-rumors / non-top-window notes, and while the open render of this note
+// is still pending (it sets the boundary, then calls back).
 function fetchTopWindowEnvelopes(noteId){
   if(!isTopWindowNote(noteId))return 0;
   const envMap=state.gossipEnvelopes[noteId];
   if(!envMap)return 0;
+  if(state.currentNoteId===noteId&&ScrollCo.hasOpenIntent(noteId))return 0;
+  // the first open in this page waits for the browser cache, then builds the batch: the
+  // open note's first screen is only known once that has happened (see meshFirstScreen)
+  if(!BodyCache.ready(noteId)){
+    _meshBatchDeferred[noteId]=true;
+    BodyCache.load(noteId).then(function(){
+      delete _meshBatchDeferred[noteId];
+      fetchTopWindowEnvelopes(noteId);
+      if(!state.gossipPending[noteId])meshFirstScreen(noteId);
+    });
+    return 0;
+  }
   const msgs=state.messages[noteId]||[];
   const resolvedIds=new Set(msgs.map(m=>m.id));
   const resolvedEids=new Set(msgs.filter(m=>m.meta&&m.meta.eid).map(m=>m.meta.eid));
   const top=computeVisibleTopPosts(noteId,100);
-  let n=0;
+  const rank={};
+  for(const c of top.selected){rank[c.key]=c;if(c.eid)rank['eid#'+c.eid]=c}
+  const div=(state.currentNoteId===noteId)?(state.unreadDividers[noteId]||null):null;
+  const want=[];
   for(const k in envMap){
     const env=envMap[k];
     const eeid=(env.meta&&env.meta.eid)||env._eid||null;
     if(resolvedIds.has(env.id)||(eeid&&resolvedEids.has(eeid)))continue;
-    if(shouldFetchTopEnvelope(noteId,env,top)){fetchGossipContent(noteId,env.id,env.author,eeid);n++}
+    if(!shouldFetchTopEnvelope(noteId,env,top))continue;
+    const c=(eeid&&rank['eid#'+eeid])||rank['m:'+env.id]||null;
+    want.push({id:env.id,author:env.author,eid:eeid,key:eeid||env.id,envKey:k,order:env.id,rank:c?c.rankScore:env.id});
   }
+  const unread=div?want.filter(w=>w.order>=div.order).sort((a,b)=>a.order-b.order):[];
+  const rest=(div?want.filter(w=>w.order<div.order):want).sort((a,b)=>b.rank-a.rank);
+  let firstLeft=_meshOpenBatch[noteId]?GOSSIP_FIRST:0;
+  delete _meshOpenBatch[noteId];
+  const later=[];
+  let n=0;
+  for(const it of unread.concat(rest)){
+    if(!gossipWanted(noteId,it))continue;
+    n++;
+    if(firstLeft>0){
+      firstLeft--;
+      if(!applyCachedBody(noteId,it))fetchGossipContent(noteId,it.id,it.author,it.eid,true);
+    }else later.push(it);
+  }
+  if(later.length)_gossipQueue[noteId]=later;else delete _gossipQueue[noteId];
+  pumpGossipFetches();
   return n;
 }
 function isDocMime(mime,name){
@@ -4060,6 +4860,7 @@ function computeTrickle(){
   return {dotted,sections};
 }
 function renderNoteList(){
+  if(_stage)stageNotifSync();
   if(state.searchQuery){renderSidebarSearchResults();return}
   const coverEl=document.getElementById('coverPinnedBody'),arsEl=document.getElementById('arsBody'),notesEl=document.getElementById('notesBody'),sharedEl=document.getElementById('sharedBody');
   const dmEl=document.getElementById('dmBody'),flatEl=document.getElementById('flatBody');
@@ -4362,20 +5163,24 @@ function switchView(mode){
     else{if(results)results.classList.remove('open')}
   }
 }
-function renderPalsList(){
-  if(state.searchQuery){renderSidebarSearchResults();return}
-  const el=document.getElementById('palsList');
-  el.innerHTML='';
+// contacts in the order the sidebar's CONTACTS lists them: blocked last, then by name
+function contactShipsSorted(){
   const me='~'+api.ship;
   const shipSet=new Set(Object.keys(state.palStatus));
   shipSet.delete(me);
-  const ships=Array.from(shipSet).sort((a,b)=>{
+  return Array.from(shipSet).sort((a,b)=>{
     const aBlocked=state.palStatus[a]==='blocked'?1:0;
     const bBlocked=state.palStatus[b]==='blocked'?1:0;
     if(aBlocked!==bBlocked)return aBlocked-bBlocked;
     const na=displayName(a).toLowerCase(),nb=displayName(b).toLowerCase();
     return na.localeCompare(nb);
   });
+}
+function renderPalsList(){
+  if(state.searchQuery){renderSidebarSearchResults();return}
+  const el=document.getElementById('palsList');
+  el.innerHTML='';
+  const ships=contactShipsSorted();
   if(ships.length===0){
     el.innerHTML='<div style="padding:1rem;color:var(--text-dim);font-size:.85rem">No contacts discovered yet</div>';
     return;
@@ -5311,6 +6116,7 @@ function renderNode(el,node,depth,isThreadAnchor){
   else if(node.kind==='art')renderArtifactCard(el,node.raw,depth,isThreadAnchor);
   else if(node.kind==='env')renderEnvCard(el,node.raw,depth,isThreadAnchor);
   else if(node.kind==='ref')renderRefCard(el,node.raw,depth,isThreadAnchor);
+  else if(node.kind==='ph')renderGossipPlaceholder(el,node.raw,depth,isThreadAnchor);
 }
 // ===== bounded history =====
 // A note opens with its most recent NB_HISTORY_CAP messages, which must match the
@@ -5419,6 +6225,25 @@ function renderMessages(noteId,target){
   // share the same @da id (different authors) never collapse to one node. Other note
   // types keep the id-based key unchanged.
   msgs.forEach(m=>{nodes.push({key:msgNodeKey(m,noteId),kind:'msg',raw:m,id:m.id,eid:getMsgEid(m),replyToEid:(m.meta&&m.meta.replyToEid)||null,legacyReplyTo:(m.replyTo!=null?m.replyTo:null),order:msgNodeOrder(m)})});
+  // Cover / user gossip: an unfetched text post gets a placeholder row ('ph') at its real
+  // place, so the layout, the unread divider and the landing scroll are right before its
+  // text arrives. Same 'm:'+id key as the post itself, so the top-100 allow-list below
+  // admits exactly the selected ones. None for posts known gone (unavailable / timed out).
+  if(isTopWindowNote(noteId)){
+    const haveKey=new Set(nodes.map(n=>n.key));
+    const haveEid=new Set(nodes.filter(n=>n.eid).map(n=>n.eid));
+    const tEnvs=state.gossipEnvelopes[noteId]||{};
+    for(const k in tEnvs){
+      const env=tEnvs[k];
+      const pkey='m:'+env.id;
+      const peid=(env.meta&&env.meta.eid)||env._eid||null;
+      if(haveKey.has(pkey)||(peid&&haveEid.has(peid)))continue;
+      if(!coverMsgVisible({id:env.id,noteId:noteId,author:env.author,text:null}))continue;
+      if(gossipBodyGone(noteId,peid||env.id))continue;
+      haveKey.add(pkey);
+      nodes.push({key:pkey,kind:'ph',raw:env,id:env.id,eid:peid,replyToEid:(env.meta&&env.meta.replyToEid)||null,legacyReplyTo:(env.replyTo!=null?env.replyTo:null),order:env.id});
+    }
+  }
   const envMap=state.artifactEnvelopes[noteId]||{};
   for(const aid in envMap){
     const env=envMap[aid];
@@ -5550,10 +6375,10 @@ function renderMessages(noteId,target){
     if(!dividerInfo)return false;
     const rn=byKey[item.rootKey];
     if(!rn)return false;
-    if(rn.kind==='msg'&&typeof rn.order==='number'&&rn.order>=dividerInfo.order)return true;
+    if((rn.kind==='msg'||rn.kind==='ph')&&typeof rn.order==='number'&&rn.order>=dividerInfo.order)return true;
     if(item.type==='root')return false;
     const flat=flattenThread(item.rootKey,1);
-    for(const f of flat){if(f.node.kind==='msg'&&typeof f.node.order==='number'&&f.node.order>=dividerInfo.order)return true}
+    for(const f of flat){if((f.node.kind==='msg'||f.node.kind==='ph')&&typeof f.node.order==='number'&&f.node.order>=dividerInfo.order)return true}
     return false;
   }
   for(const item of items){
@@ -5980,7 +6805,7 @@ function setOwnAvatarBlob(blob){
 // so someone who comes back online gets their picture without a reload.
 const avatarMisses=new Map();
 const AVATAR_MISS_MS=5*60*1000;
-function avatarMissed(url){if(url)avatarMisses.set(url,Date.now())}
+function avatarMissed(url){if(url){avatarMisses.set(url,Date.now());try{PicWatch.missed(url)}catch(e){}}}
 function avatarMissing(url){
   const at=avatarMisses.get(url);
   if(at===undefined)return false;
@@ -7422,6 +8247,7 @@ function clearStagedFiles(){_stagedFiles=[];renderStagedFiles()}
 // Built with DOM calls, never innerHTML: a file name is arbitrary text and must not be
 // parsed as markup on its way to the screen.
 function renderStagedFiles(){
+  syncSendBtn();
   const bar=document.getElementById('attachBar');
   if(!bar)return;
   bar.textContent='';
@@ -8169,7 +8995,7 @@ function openImageFullscreen(url){var o=document.createElement('div');o.id='file
 //   %send-pending -> local fact binding clientId to our agent's exact [noteId,author,id]
 //   %new-message  -> host-authoritative; matched on [noteId, author, id]
 const NB_SEND_TRACE=false;              // disabled-by-default timing instrumentation
-const NB_SEND_TIMEOUT_MS=8000;          // matches the agent's existing ~s8 host deadline
+const NB_SEND_TIMEOUT_MS=12000;         // matches the agent's ~s12 host deadline
 let _nbPendSeq=0;
 // The message id is fixed HERE, before any network attempt, and every retry reuses it.
 // Retry safety rests entirely on this: the host's [author msg-id] dedupe can only
@@ -8544,7 +9370,7 @@ document.addEventListener('click',(e)=>{
 // failure: red FAILED and RETRY. Keyed by the exact raw @da -- 64 random bits, unique
 // on its own. Page-session state only: a reload forgets it, and the row then simply
 // shows as sent.
-const NB_DELIVERY_TIMEOUT_MS=8000;
+const NB_DELIVERY_TIMEOUT_MS=12000;
 function trackDmDelivery(pend,msg){
   const e={rawId:pend.rawId,noteId:msg.noteId,text:pend.text,
            replyTo:pend.replyTo,replyToEid:pend.replyToEid,
@@ -8865,9 +9691,23 @@ function handleInputKey(e){
       }
     }
   }
-  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()}if(e.key==='Escape'){if(state.editingMsgId)cancelEdit();else if(state.replyingTo||state.replyingToEid)cancelReply()}
+  /* phones: Enter is a line break, the send arrow sends. A phone keyboard has no
+     Shift+Enter, so this is the only way to write more than one line there. */
+  if(e.key==='Enter'&&!e.shiftKey&&!phoneMode()){e.preventDefault();sendMessage()}if(e.key==='Escape'){if(state.editingMsgId)cancelEdit();else if(state.replyingTo||state.replyingToEid)cancelReply()}
+}
+// data-has-draft on the composer row: there is something to send (text or staged
+// files). The phone CSS shows the send arrow only then; desktop ignores it. Called
+// from every path that changes the composer: typing, updateInputMirror (which every
+// programmatic value change already calls), and the staged-file list.
+function syncSendBtn(){
+  const inp=document.getElementById('chatInput');
+  const row=inp&&inp.closest('.chat-input-row');
+  if(!row)return;
+  const has=!!((inp.value&&inp.value.trim())||_stagedFiles.length);
+  if(has)row.setAttribute('data-has-draft','');else row.removeAttribute('data-has-draft');
 }
 function updateInputMirror(){
+  syncSendBtn();
   const inp=document.getElementById('chatInput');
   const mirror=document.getElementById('chatInputMirror');
   if(!inp||!mirror)return;
@@ -9042,6 +9882,28 @@ async function deleteMeshEnvelope(noteId,aid,eid){
 // recompute a cover/gossip note's sidebar preview + author (or coverPreview) from the NEWEST
 // remaining local entry after a mesh deletion; clear both if none remain. Never resurrects
 // deleted content; deleting an older entry preserves a newer valid preview.
+// An edit to the post the sidebar preview is showing must reach the preview too.
+// The stored preview is a capped prefix of that post's text (the ship trims it), so it
+// matches on author + "the OLD text starts with the shown preview". An edit to any other
+// post leaves the preview alone. When the preview is empty the row falls back to the
+// newest loaded message, which the caller has already replaced, so a redraw is enough.
+// A note whose posts were never loaded in this tab has no old text to compare and
+// keeps its preview until the next load, which hydrates it from the ship.
+function refreshPreviewAfterEdit(noteId,oldMsg,newMsg){
+  if(!oldMsg||!newMsg||typeof newMsg.text!=='string')return;
+  if(newMsg.text.charCodeAt(0)===1)return;      // control/system lines never drive it
+  const oldText=String(oldMsg.text||'');
+  const shows=(p,a)=>!!p&&a===newMsg.author&&oldText.startsWith(p);
+  if(noteId==='cover'){
+    const cp=state.coverPreview;
+    if(cp&&shows(cp.preview,cp.author)){state.coverPreview={author:cp.author,preview:newMsg.text};scheduleNoteList()}
+    return;
+  }
+  const n=state.notes[noteId];
+  if(!n)return;
+  if(shows(n.lastPreview,n.lastAuthor)){n.lastPreview=newMsg.text;scheduleNoteList()}
+  else if(!n.lastPreview)scheduleNoteList();
+}
 function recomputeMeshPreview(noteId){
   const cands=[];
   for(const m of (state.messages[noteId]||[])){
@@ -9177,7 +10039,7 @@ function openSharePrompt(){
 function showDmChoiceModal(noteId,targetShip){
   const existing=findDmRoot(targetShip);
   const hasContent=(state.messages[noteId]&&state.messages[noteId].length>0)||Object.values(state.artifacts).some(a=>a.noteId===noteId)||Object.values(state.artifactRefs).some(r=>r.noteId===noteId);
-  const ov=document.createElement('div');
+  const ov=document.createElement('div');ov.className='nb-fork-overlay';
   ov.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:9999';
   const m=document.createElement('div');
   m.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--bg2);border:1px solid var(--border);padding:1rem;z-index:10000;min-width:300px;display:flex;flex-direction:column;gap:.7rem';
@@ -9338,15 +10200,11 @@ function promptNoteImage(id){
     save(urlInput.value.trim());overlay.remove();menu.remove();
   });
 }
-function showNoteContextMenu(event,noteId){
-  event.preventDefault();
-  const note=state.notes[noteId];
-  if(!note||note.isSpecial)return;
-  const existing=document.getElementById('noteContextMenu');
-  if(existing)existing.remove();
-  const menu=document.createElement('div');
-  menu.id='noteContextMenu';
-  menu.className='context-menu';
+// the note's own menu: what its right-click shows, and what each item does. The stage's
+// note panel offers the same items.
+function noteMenuHtml(note,opts){
+  let html='';
+  const noLeave=!!(opts&&opts.noLeave);
   const vis=note.visibility||'secret';
   const wr=note.writable!==false;
   const me='~'+api.ship;
@@ -9356,22 +10214,22 @@ function showNoteContextMenu(event,noteId){
   const isShared=userCount>1;
   const isGossip=note.type==='gossip';
   const isDm=note.type==='dm';
-  const delItem=isDm?'<div class="context-menu-item danger" data-action="leave">Leave</div>'
+  const delItem=noLeave?'':isDm?'<div class="context-menu-item danger" data-action="leave">Leave</div>'
     :isCreator?'<div class="context-menu-item danger" data-action="delete">Delete</div>'
     :'<div class="context-menu-item danger" data-action="leave">Leave</div>';
   if(isDm){
-    menu.innerHTML=`
+    html=`
       <div class="context-menu-item" data-action="profile">Profile</div>
       ${delItem}`;
   }else if(isGossip){
     // gossip is an immutable, hostless container: no edit / delete / visibility / writable.
     // Copy Link makes a hostless ~gnote link (anyone can acquire by fetching from a sharer);
     // Leave is a local-only silent drop.
-    menu.innerHTML=`
+    html=`
       <div class="context-menu-item" data-action="gossip-copy-link">Copy Link</div>
-      <div class="context-menu-item danger" data-action="leave">Leave</div>`;
+      ${delItem}`;
   }else{
-  menu.innerHTML=`
+  html=`
     <div class="context-menu-item${ro}" data-action="visibility" data-val="public"><span class="context-radio ${vis==='public'?'selected':''}"></span> Public</div>
     <div class="context-menu-item${ro}" data-action="visibility" data-val="private"><span class="context-radio ${vis==='private'?'selected':''}"></span> Private</div>
     <div class="context-menu-item${ro}" data-action="visibility" data-val="secret"><span class="context-radio ${vis==='secret'?'selected':''}"></span> Secret</div>
@@ -9388,6 +10246,40 @@ function showNoteContextMenu(event,noteId){
     ${isCreator?'<div class="context-menu-item" data-action="rename">Rename</div>':''}
     ${delItem}`;
   }
+  return html;
+}
+function noteMenuAct(noteId,item){
+  const note=state.notes[noteId];
+  if(!note||!item||item.classList.contains('disabled'))return;
+  const action=item.dataset.action;
+  if(action==='visibility'){note.visibility=item.dataset.val;api.poke('noltbook','noltbook-action',{action:'set-note-meta',data:{id:noteId,visibility:note.visibility,iconUrl:note.iconUrl||'',writable:note.writable!==false}});closeContextMenu()}
+  else if(action==='writable'){note.writable=item.dataset.val==='true';api.poke('noltbook','noltbook-action',{action:'set-note-meta',data:{id:noteId,visibility:note.visibility||'secret',iconUrl:note.iconUrl||'',writable:note.writable}});closeContextMenu()}
+  else if(action==='child'){closeContextMenu();createNote(noteId)}
+  else if(action==='img'){closeContextMenu();promptNoteImage(noteId)}
+  else if(action==='duplicate'){
+    closeContextMenu();
+    // was a dead stub: the item rendered but had no handler
+    if(note.type==='document'){const d=docOf(noteId);duplicateDocument(noteId,d?d.body:'','current version')}
+  }
+  else if(action==='doc-history'){closeContextMenu();openDocHistory(noteId)}
+  else if(action==='fork-group'){closeContextMenu();forkGroup(noteId)}
+  else if(action==='copyref'){closeContextMenu();copyNoteRef(noteId,note.creator)}
+  else if(action==='gossip-copy-link'){closeContextMenu();copyGossipNoteLink(noteId)}
+  else if(action==='rename'){closeContextMenu();promptRenameNote(noteId)}
+  else if(action==='delete'){closeContextMenu();if(confirm('Delete "'+note.name+'"?'))api.poke('noltbook','noltbook-action',{action:'delete-note',data:{id:noteId}})}
+  else if(action==='leave'){closeContextMenu();if(confirm('Leave "'+note.name+'"?'))api.poke('noltbook','noltbook-action',{action:'leave-note',data:{id:noteId}})}
+  else if(action==='profile'){closeContextMenu();const cp=dmCounterparty(note);if(cp)viewProfile(cp)}
+}
+function showNoteContextMenu(event,noteId){
+  event.preventDefault();
+  const note=state.notes[noteId];
+  if(!note||note.isSpecial)return;
+  const existing=document.getElementById('noteContextMenu');
+  if(existing)existing.remove();
+  const menu=document.createElement('div');
+  menu.id='noteContextMenu';
+  menu.className='context-menu';
+  menu.innerHTML=noteMenuHtml(note);
   menu.style.left=event.pageX+'px';
   menu.style.top=event.pageY+'px';
   menu.style.visibility='hidden';
@@ -9395,24 +10287,7 @@ function showNoteContextMenu(event,noteId){
     const item=e.target.closest('.context-menu-item');
     if(!item)return;
     if(item.classList.contains('disabled'))return;
-    const action=item.dataset.action;
-    if(action==='visibility'){note.visibility=item.dataset.val;api.poke('noltbook','noltbook-action',{action:'set-note-meta',data:{id:noteId,visibility:note.visibility,iconUrl:note.iconUrl||'',writable:note.writable!==false}});closeContextMenu()}
-    else if(action==='writable'){note.writable=item.dataset.val==='true';api.poke('noltbook','noltbook-action',{action:'set-note-meta',data:{id:noteId,visibility:note.visibility||'secret',iconUrl:note.iconUrl||'',writable:note.writable}});closeContextMenu()}
-    else if(action==='child'){closeContextMenu();createNote(noteId)}
-    else if(action==='img'){closeContextMenu();promptNoteImage(noteId)}
-    else if(action==='duplicate'){
-      closeContextMenu();
-      // was a dead stub: the item rendered but had no handler
-      if(note.type==='document'){const d=docOf(noteId);duplicateDocument(noteId,d?d.body:'','current version')}
-    }
-    else if(action==='doc-history'){closeContextMenu();openDocHistory(noteId)}
-    else if(action==='fork-group'){closeContextMenu();forkGroup(noteId)}
-    else if(action==='copyref'){closeContextMenu();copyNoteRef(noteId,note.creator)}
-    else if(action==='gossip-copy-link'){closeContextMenu();copyGossipNoteLink(noteId)}
-    else if(action==='rename'){closeContextMenu();promptRenameNote(noteId)}
-    else if(action==='delete'){closeContextMenu();if(confirm('Delete "'+note.name+'"?'))api.poke('noltbook','noltbook-action',{action:'delete-note',data:{id:noteId}})}
-    else if(action==='leave'){closeContextMenu();if(confirm('Leave "'+note.name+'"?'))api.poke('noltbook','noltbook-action',{action:'leave-note',data:{id:noteId}})}
-    else if(action==='profile'){closeContextMenu();const cp=dmCounterparty(note);if(cp)viewProfile(cp)}
+    noteMenuAct(noteId,item);
   });
   document.body.appendChild(menu);
   const mr=menu.getBoundingClientRect();
@@ -9679,24 +10554,58 @@ function destroyPluginArtifactFrames(artifactId){
   ids.forEach(unregisterPluginHost);
 }
 // ===== STAGE VIEW =====
-// One running surface at a time takes nearly the whole window, between the stage bar on
-// top and, in a call, the call controls along the bottom. The rest of Noltbook stays where
-// it is underneath, untouched. Stage is the full-size form of something that already runs:
-//   frame  -- an interactive artifact's live frame, in the chat or the pinned surface. The
-//             frame itself moves onto the stage (Element.moveBefore keeps it running; a
-//             browser without it reloads it once) and its place shows "On stage". The chat
-//             keeps rebuilding underneath without touching it.
-//   legacy -- the same, for an old /apps/noltbook/pkg/ artifact frame.
-//   app    -- the app window from the app list, made full size.
-//   call   -- the call view, full size (what "fullscreen" used to do).
-// Minimizing puts it back where it came from. Stage changes layout only: no frame gains a
-// permission, and the stage reloads nothing on purpose.
+// One running surface at a time takes the window: an interactive artifact's live frame
+// (frame / legacy), an app from the app list (app), or the call view (call). The rest of
+// Noltbook stays where it is underneath, untouched.
+//
+// LAID OUT AFTER GLURFF (2026-12-02, bars 2026-12-03). What is on the stage fills the window
+// BETWEEN two gray bars, never under them. The top bar: the note, CONTACTS and DMS on the
+// left; on the right a tab for what is on the stage (its icon and title, and a cross that
+// minimizes it), then our name and picture, and the note's call button. The bottom bar: CHAT on the left
+// and -- in a call, or when one is going on in the stage's note -- the call on the right.
+// The room they take is measured from where they actually are (stageLayout) into
+// --stage-top / --stage-bottom. Black in between.
+// The chat opens OVER the stage from the left and the call's videos (the call tab) from the
+// right; neither squeezes what is on the stage. On a phone only one of them is open at a
+// time. The chat is the stage's own note's: the frame's note, the call's note, or for an
+// app-list app the note you were in when you opened it.
+//
+// THE TOP LEFT, as Glurff has it (2026-12-02): the note's name, CONTACTS and DMS. Each hangs a
+// panel under itself, over everything else -- the note's members and what can be done with
+// it (its right-click menu's own items), Noltbook's contacts list, the DMs -- and a click
+// away or Esc puts it away. A DM opens in its own window under DMS (the chat column again,
+// moved; it shows one conversation at a time, so the note's chat closes while it is open).
+// The only news the stage shows is a dot on DMS for an unread DM.
+//
+// THE KEYBOARD. What is staged is a page in a frame, and a browser gives the keys to
+// whatever was clicked last. So the one-click controls (mic, camera, screen, videos, the
+// bar's buttons, the call button) never take it; after any other click it goes back to the app unless
+// you are typing or a panel of Noltbook's is open; opening the chat puts you in its box
+// until Esc or closing the chat; Enter (when nothing else wants it) opens the chat.
+// Ctrl+Shift+G minimizes -- also inside an app this page may listen to (same origin).
+//
+// Minimizing puts it back where it came from, with a short shrink. Stage changes layout
+// only: no frame gains a permission, and the stage reloads nothing on purpose.
 // var, not let: frame teardown above reads these, and must never meet them uninitialised
-var _stage=null;            // {kind,title,noteId,rec?,iframe?,iframeId?,artId?,height?}
+var _stage=null;            // {kind,title,noteId,desk?,rec?,iframe?,iframeId?,artId?,height?}
 var _stageReleasing=false;  // true while the stage hands a frame back or ends it
-var _stageHinted=false;
-var _stageTiles=false;      // videos shown over the stage (hidden by default)
-var _stageChat=false;       // the note's chat beside the stage
+var _stageTiles=false;      // the call tab (videos over the right side) open
+var _stageTilesPref=null;   // what was last chosen for it during a stage, this visit
+var _stageChat=false;       // the chat open over the stage
+var _stageUnread=0;         // messages in the stage's chat while it was shut
+var _stageSeenMsgs=new Set();
+var _stageCallsSeen=new Set();
+var _stageNoticeTimer=null;
+var _stageNoticeFor=null;   // the note whose call the notice tells of
+var _ccHome=null;           // where #callControls lives when not in the stage's call bar
+var _stageBarsRO=null;
+var embeddedAppDesk=null;
+var _stagePanel=null;       // the top bar's panel that is open: 'note' | 'contacts' | 'dms'
+var _stagePanelQuery='';
+var _stagePanelTimer=0;
+var _stageDm=null;          // the DM open in its own window over the stage
+var _stageDmPrev=null;      // the note that was open before it, to go back to
+var _stageDmFor=null;       // a DM asked for from a profile while staged: opened here once it exists
 function stageHoldsHost(hostId){return !!(_stage&&_stage.rec&&_stage.rec.hostId===hostId)}
 function stageHoldsLegacy(iframeId){return !!(_stage&&_stage.kind==='legacy'&&_stage.iframeId===iframeId)}
 function stagePlaceholderHtml(id){
@@ -9704,7 +10613,7 @@ function stagePlaceholderHtml(id){
 }
 function stageBtnHtml(kind,id,artId){
   const call=kind==='legacy'?`stageLegacy('${escAttr(id)}','${escAttr(artId||'')}')`:`stageFrame('${escAttr(id)}')`;
-  return `<button class="stage-open-btn" type="button" title="Fill the window (Stage)" onclick="${call}">STAGE</button>`;
+  return `<button class="stage-open-btn icon-btn" type="button" title="Stage: fill the window" aria-label="Stage: fill the window" onclick="${call}">${NBI.svg('stage')}</button>`;
 }
 // move a node without unloading it where the browser can; otherwise a plain move, which
 // reloads a frame once
@@ -9721,7 +10630,7 @@ function stageFrame(hostId){
   if(!rec)return;                                   // its app is still being looked up
   const spec=pluginHosts.get(hostId)||rec.spec||{};
   const art=spec.artifactId?state.artifacts[spec.artifactId]:null;
-  stageEnter({kind:'frame',rec:rec,noteId:spec.noteId||(art&&art.noteId)||null,
+  stageEnter({kind:'frame',rec:rec,noteId:spec.noteId||(art&&art.noteId)||null,desk:spec.desk||null,
     title:(art&&art.name)||(rec.manifest&&rec.manifest.title)||spec.desk||'App'});
 }
 function stageLegacy(iframeId,artId){
@@ -9730,8 +10639,38 @@ function stageLegacy(iframeId,artId){
   stageEnter({kind:'legacy',iframe:ifr,iframeId:iframeId,artId:artId||null,
     noteId:(art&&art.noteId)||null,title:(art&&art.name)||'App'});
 }
+// what is on the stage, as an element laid out where it is now
+function stageSurfaceEl(s){
+  if(!s)return null;
+  if(s.kind==='frame')return s.rec&&s.rec.iframe;
+  if(s.kind==='legacy')return s.iframe;
+  if(s.kind==='app')return document.querySelector('#embeddedAppOverlay .embedded-app-shell');
+  if(s.kind==='call')return document.getElementById('callRail');
+  return null;
+}
+function stageReducedMotion(){return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches}
+// the little animation: el is already where it ends up; it grows or shrinks there from
+// where it was (`from`, a rect). Nothing for a reduced-motion setting.
+function stageFlip(el,from){
+  if(!el||!from||stageReducedMotion()||typeof el.animate!=='function')return;
+  const to=el.getBoundingClientRect();
+  if(!to.width||!to.height||!from.width||!from.height)return;
+  const dx=from.left-to.left,dy=from.top-to.top,sx=from.width/to.width,sy=from.height/to.height;
+  if(Math.abs(dx)<1&&Math.abs(dy)<1&&Math.abs(sx-1)<.01&&Math.abs(sy-1)<.01)return;
+  try{el.animate([{transformOrigin:'0 0',transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`,opacity:.4},
+    {transformOrigin:'0 0',transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.7,.3,1)'})}catch(e){}
+}
+function stageNoteName(nid){
+  if(nid==='cover')return 'Cover';
+  const n=state.notes[nid];
+  return n?noteDisplayName(n):String(nid||'');
+}
 function stageEnter(src){
   if(_stage)stageLeave();
+  if(src.kind==='app'&&!src.noteId)src.noteId=state.currentNoteId||null;
+  const el0=stageSurfaceEl(src);
+  const from=src.from||(el0&&el0.isConnected?el0.getBoundingClientRect():null);
+  delete src.from;
   const surface=document.getElementById('stageSurface');
   if(src.kind==='frame'){
     const rec=src.rec,ifr=rec.iframe;
@@ -9753,14 +10692,26 @@ function stageEnter(src){
     const ov=document.getElementById('embeddedAppOverlay');if(ov)ov.classList.add('staged');
     const ifr=document.querySelector('#embeddedAppBody iframe');if(ifr)stageListenInside(ifr);
   }
-  _stage=src;_stageTiles=false;_stageChat=false;
+  _stage=src;
+  _stageTiles=_stageTilesPref===null?false:_stageTilesPref;
+  _stageChat=false;_stageUnread=0;_stageSeenMsgs=new Set();
+  _stageCallsSeen=new Set(Object.keys(state.activeCalls||{}));
   stageChrome(true);
+  stageFlip(stageSurfaceEl(src),from);
+  setTimeout(stageSettle,0);
 }
 // stageLeave: minimize -- back to where it came from. {destroy} ends it instead (its
 // artifact or its place is gone); {fromRail} is the call view leaving fullscreen itself.
 function stageLeave(opts){
   const s=_stage;if(!s)return;
   const o=opts||{};
+  stagePanelClose(true);
+  if(_stageDm){
+    stageCloseDm(true);
+    if(!o.destroy&&(s.kind==='frame'||s.kind==='legacy')&&!stagePlaceReady(s)){stageLeaveWhenPlaced(s,o);return}
+  }
+  const el0=stageSurfaceEl(s);
+  const from=(!o.destroy&&el0&&el0.isConnected)?el0.getBoundingClientRect():null;
   _stage=null;
   _stageReleasing=true;
   try{
@@ -9785,77 +10736,557 @@ function stageLeave(opts){
     }
   }finally{_stageReleasing=false}
   stageChrome(false);
+  if(from){const el=stageSurfaceEl(s);if(el&&el.isConnected)stageFlip(el,from)}
 }
 function stageChrome(on){
   const root=document.documentElement;
   root.classList.toggle('stage-on',on);
-  if(!on){root.classList.remove('stage-chat','stage-tiles','stage-callbar');_stageTiles=false;_stageChat=false}
-  const bar=document.getElementById('stageBar'),layer=document.getElementById('stageLayer');
-  if(bar)bar.hidden=!on;
+  if(!on){root.classList.remove('stage-chat','stage-col','stage-dm','stage-tiles');_stageTiles=false;_stageChat=false;_stageUnread=0;
+    _stageDm=null;_stageDmPrev=null;_stageDmFor=null;_stagePanel=null;
+    const p=document.getElementById('stagePanel');if(p){p.hidden=true;p.innerHTML=''}}
+  const tb=document.getElementById('stageTopBar'),layer=document.getElementById('stageLayer');
+  if(tb)tb.hidden=!on;
+  if(!on){const bb=document.getElementById('stageBottomBar');if(bb)bb.hidden=true}
   if(layer)layer.hidden=!(on&&_stage&&(_stage.kind==='frame'||_stage.kind==='legacy'));
   if(on&&_stage){
     document.getElementById('stageTitle').textContent=_stage.title||'';
-    // the close cross only where closing differs from minimizing: an app-list app
-    document.getElementById('stageCloseBtn').hidden=_stage.kind!=='app';
-    const chatOk=(_stage.kind==='frame'||_stage.kind==='legacy')&&!!_stage.noteId
-      &&_stage.noteId===state.currentNoteId&&!isDocumentNote(_stage.noteId);
-    const cb=document.getElementById('stageChatBtn');cb.hidden=!chatOk;cb.classList.remove('on');cb.setAttribute('aria-pressed','false');
-    stageHint();
+    stagePaintIcon();
+    stageMeSync();
+  }else{
+    stageNoticeHide();
   }
+  stageWatchBars(on);
   stageSync();
 }
-// in a call: its controls along the bottom, and the VIDEOS toggle beside SCREEN
+// the stage bar's picture: the app's own docket picture, else its first letter; a call's
+// handset for the call view
+function stagePaintIcon(){
+  const el=document.getElementById('stageIcon');if(!el||!_stage)return;
+  if(_stage.kind==='call'){el.innerHTML=NBI.svg('call');return}
+  const desk=_stage.desk;
+  const c=desk&&_grimoireApps&&_grimoireApps.charges?_grimoireApps.charges[desk]:null;
+  if(c&&appImage(c)){el.innerHTML=appIconHtml(desk,c);return}
+  el.textContent=String(_stage.title||'?').trim().charAt(0).toUpperCase()||'?';
+}
+// the note whose chat the stage offers: the frame's, the call's, or the one an app was
+// opened from. A document note has no timeline to chat in.
+function stageChatNote(){
+  const s=_stage;if(!s)return null;
+  const nid=s.kind==='call'?(state.inCall||s.noteId):s.noteId;
+  if(!nid)return null;
+  if(nid!=='cover'&&!state.notes[nid])return null;
+  if(isDocumentNote(nid))return null;
+  return nid;
+}
+function stageCallStatus(note,joinable){
+  const el=document.getElementById('stageCallStatus');if(!el)return;
+  let txt='',warn=false;
+  const nid=_stage?(state.inCall||(joinable?note:null)):null;
+  if(nid){
+    const banner=sfuBannerFor(nid);
+    const call=state.activeCalls[nid];
+    const n=call&&call.participants?call.participants.length:0;
+    const name=stageNoteName(nid);
+    if(banner==='reconnecting'){txt=name+' · reconnecting…';warn=true}
+    else if(banner){txt=name+' · the call failed';warn=true}
+    else if(callMutedMe()&&state.inCall)txt=name+' · muted by an admin';
+    else if(state.inCall)txt=name+' · '+(n>1?n+' here':'just you');
+    else txt='Call in '+name+(n?' · '+n+' here':'');
+  }
+  if(el.textContent!==txt)el.textContent=txt;
+  el.classList.toggle('warn',warn);
+}
+// everything that follows the call, the videos and the chat while something is staged
 function stageSync(){
   const root=document.documentElement;
-  const vb=document.getElementById('stageVideosBtn');
-  const staged=!!_stage&&_stage.kind!=='call';
-  const cc=document.getElementById('callControls');
-  const inCallBar=staged&&!!state.inCall&&!!cc&&cc.style.display!=='none';
-  root.classList.toggle('stage-callbar',inCallBar);
-  const media=document.getElementById('callMedia');
-  const hasTiles=!!media&&!!media.querySelector('.media-tile');
-  if(vb){
-    const show=staged&&hasTiles;
-    if(vb.hidden===show)vb.hidden=!show;
-    vb.classList.toggle('on',show&&_stageTiles);vb.classList.toggle('offer',!(show&&_stageTiles));
-    vb.setAttribute('aria-pressed',(show&&_stageTiles)?'true':'false');
-    vb.title=_stageTiles?'Hide videos':'Show videos';
+  const staged=!!_stage;
+  // in a call, its controls ride in the stage's call bar
+  const cc=document.getElementById('callControls'),slot=document.getElementById('stageCallSlot');
+  const inCall=staged&&!!state.inCall&&!!cc;
+  if(cc&&slot){
+    if(inCall&&cc.parentNode!==slot){_ccHome={parent:cc.parentNode,next:cc.nextSibling};slot.appendChild(cc)}
+    else if(!inCall&&cc.parentNode===slot&&_ccHome){
+      const nx=_ccHome.next&&_ccHome.next.parentNode===_ccHome.parent?_ccHome.next:null;
+      _ccHome.parent.insertBefore(cc,nx);_ccHome=null;
+    }
   }
-  root.classList.toggle('stage-tiles',staged&&hasTiles&&_stageTiles);
+  const note=stageChatNote();
+  // a call going on in the stage's own note, which we are not in: the bottom bar says so
+  // (the call button at the top right joins it)
+  const joinable=staged&&!state.inCall&&!!note&&!!state.activeCalls[note]&&noteSupportsCalls(note)&&!callBootedMe(note);
+  const bar=document.getElementById('stageCallBar');
+  const showBar=staged&&(inCall||joinable);
+  if(bar&&bar.hidden===showBar)bar.hidden=!showBar;
+  stageCallStatus(note,joinable);
+  // the call tab: the call's videos over the right side (the call's own stage IS them)
+  const vb=document.getElementById('stageVideosBtn');
+  const media=document.getElementById('callMedia');
+  const tiles=media?media.querySelectorAll('.media-tile').length:0;
+  const tabOk=staged&&_stage.kind!=='call'&&tiles>0;
+  const tabOn=tabOk&&_stageTiles;
+  if(vb){
+    if(vb.hidden===tabOk)vb.hidden=!tabOk;
+    vb.classList.toggle('on',tabOn);vb.classList.toggle('offer',!tabOn);
+    vb.setAttribute('aria-pressed',tabOn?'true':'false');
+    const lbl=tabOn?'Hide videos':'Show videos ('+tiles+')';
+    if(vb.title!==lbl){vb.title=lbl;vb.setAttribute('aria-label',lbl)}
+    const vc=document.getElementById('stageVideosCount');
+    if(vc){const t=String(tiles);if(vc.textContent!==t)vc.textContent=t;vc.hidden=!(tabOk&&!tabOn)}
+  }
+  root.classList.toggle('stage-tiles',tabOn);
+  // CHAT
+  const chatOk=staged&&!!note;
+  if(!chatOk&&_stageChat){_stageChat=false;root.classList.remove('stage-chat')}
+  const cb=document.getElementById('stageChatBtn');
+  if(cb){
+    if(cb.hidden===chatOk)cb.hidden=!chatOk;
+    cb.classList.toggle('on',_stageChat);
+    cb.setAttribute('aria-pressed',_stageChat?'true':'false');
+    const lbl=_stageChat?'Close chat':('Chat'+(note?' · '+stageNoteName(note):'')+(_stageUnread?' ('+_stageUnread+' new)':''));
+    if(cb.title!==lbl){cb.title=lbl;cb.setAttribute('aria-label',lbl)}
+  }
+  const ct=document.getElementById('stageChatCount');
+  if(ct){const show=chatOk&&!_stageChat&&_stageUnread>0;if(ct.hidden===show)ct.hidden=!show;if(show){const t=_stageUnread>99?'99+':String(_stageUnread);if(ct.textContent!==t)ct.textContent=t}}
+  // the bottom bar is there while CHAT or the call is
+  const bb=document.getElementById('stageBottomBar');
+  if(bb){const show=staged&&(chatOk||showBar);if(bb.hidden===show)bb.hidden=!show}
+  root.classList.toggle('stage-col',staged&&(_stageChat||!!_stageDm));
+  root.classList.toggle('stage-dm',staged&&!!_stageDm);
+  stageCallBtnSync();
+  if(staged){stageNotifSync();stageCallWatch();if(_stageNoticeFor&&state.inCall===_stageNoticeFor)stageNoticeHide()}
   stageLayout();
 }
-function stageToggleTiles(){if(!_stage)return;_stageTiles=!_stageTiles;stageSync()}
-function stageToggleChat(){
-  if(!_stage)return;_stageChat=!_stageChat;
-  document.documentElement.classList.toggle('stage-chat',_stageChat);
-  const cb=document.getElementById('stageChatBtn');cb.classList.toggle('on',_stageChat);cb.setAttribute('aria-pressed',_stageChat?'true':'false');
-  stageLayout();
-  if(_stageChat&&_stage.noteId)scheduleRender(_stage.noteId);
+// the call button at the top right, as Noltbook's own call button: in a call it is END for
+// that call, whichever note it is in (as placeCallBtn keeps END with the call); otherwise it
+// starts or joins a call in the stage's note. The bottom bar has no END of its own.
+function stageCallTarget(){
+  if(!_stage)return null;
+  if(state.inCall)return {nid:state.inCall,icon:'end',lbl:'Leave the call'};
+  const nid=stageChatNote();
+  if(!nid||!callControlsVisible(nid))return null;
+  const call=state.activeCalls[nid];
+  if(call&&callBootedMe(nid))return {nid,icon:'removed',lbl:'Removed from this call'};
+  if(call)return {nid,icon:'join',lbl:'Join the call'};
+  return {nid,icon:'call',lbl:'Start a call'};
+}
+function stageCallBtnSync(){
+  const b=document.getElementById('stageCallBtn');if(!b)return;
+  const t=stageCallTarget();
+  if(b.hidden===!!t)b.hidden=!t;
+  if(!t)return;
+  setIconBtn(b,t.icon,t.lbl);
+  b.classList.toggle('in-call',t.icon==='end');
+  b.classList.toggle('joinable',t.icon==='join');
+  b.classList.toggle('removed',t.icon==='removed');
+}
+// our name and picture at the top right, as the header has them
+function stageMeSync(){
+  const nm=document.getElementById('stageMeName'),av=document.getElementById('stageMeAvatar');
+  const ship='~'+api.ship,sd=document.getElementById('shipDisplay');
+  if(nm){const t=(sd&&sd.textContent.trim())||ship;if(nm.textContent!==t)nm.textContent=t;nm.style.color=shipColor(ship)}
+  if(av)renderAvatar(ship,av);
+}
+function stageToggleTiles(){
+  if(!_stage)return;
+  _stageTiles=!_stageTiles;_stageTilesPref=_stageTiles;
+  // a phone has room for one of them at a time
+  if(_stageTiles&&phoneMode()&&_stageChat){_stageChat=false;document.documentElement.classList.remove('stage-chat')}
+  if(_stageTiles&&phoneMode()&&_stageDm)stageCloseDm(true);
+  stageSync();
+}
+// the small head of the chat over the stage: which note, and a cross. A DM's window has
+// their picture, and their name opens their profile.
+function stageChatHead(note){
+  const chat=document.querySelector('.chat');if(!chat)return;
+  let h=document.getElementById('stageChatHead');
+  if(!h){h=document.createElement('div');h.id='stageChatHead';h.className='stage-chat-head';chat.insertBefore(h,chat.firstChild)}
+  const dm=!!_stageDm&&note===_stageDm;
+  const cp=dm?dmCounterparty(state.notes[note]):null;
+  const key=(dm?'dm|':'chat|')+note;
+  if(h.dataset.key!==key){
+    h.dataset.key=key;
+    h.innerHTML=(cp?'<span class="sp-av">'+avatarHtml(cp)+'</span><button type="button" class="stage-chat-name stage-dm-who" id="stageChatName" title="Profile" onclick="viewProfile(\''+escAttr(cp)+'\')"></button>'
+        :'<span class="stage-chat-name" id="stageChatName"></span>')
+      +'<button type="button" class="stage-btn" title="'+(dm?'Close the conversation':'Close chat')+'" aria-label="'+(dm?'Close the conversation':'Close chat')+'" onclick="'+(dm?'stageCloseDm()':'stageToggleChat(false)')+'">&#10005;</button>';
+  }
+  const nm=document.getElementById('stageChatName');if(nm)nm.textContent=stageNoteName(note);
+}
+function stageToggleChat(force){
+  if(!_stage)return;
+  const note=stageChatNote();
+  const open=typeof force==='boolean'?force:!_stageChat;
+  if(open&&!note)return;
+  // the note's chat and a DM's window are the same column: one at a time
+  if(open&&_stageDm){_stageDm=null;_stageDmPrev=null;document.documentElement.classList.remove('stage-dm')}
+  if(open)stagePanelClose(true);
+  if(open===_stageChat){if(open){stageChatHead(note);stageSync();stageFocusChat()}return}
+  _stageChat=open;
+  const root=document.documentElement;
+  if(open){
+    // the chat column shows the open note; the stage's note becomes it (out of sight)
+    if(note!==state.currentNoteId)openNote(note,{keepMobileView:true});
+    _stageUnread=0;
+    if(phoneMode()&&_stageTiles)_stageTiles=false;
+    stageChatHead(note);
+  }
+  root.classList.toggle('stage-chat',open);
+  stageSync();
+  if(open){scheduleRender(note);stageFocusChat()}
+  else{
+    // the composer is out of sight again: the keys go back to the app
+    const a=document.activeElement,chat=document.querySelector('.chat');
+    if(a&&chat&&chat.contains(a))try{a.blur()}catch(e){}
+    stageHandBack();
+  }
+}
+// opening the chat puts you in its box, as Glurff does -- not on a phone, where that would
+// raise the keyboard over the app
+function stageFocusChat(){
+  if(phoneMode())return;
+  const inp=document.getElementById('chatInput');
+  if(inp)try{inp.focus({preventScroll:true})}catch(e){}
+}
+// a message in the stage's chat while it is shut: the count on CHAT
+function stageSawMessage(nid,author,id){
+  if(!_stage||_stageChat||!nid)return;
+  if(nid!==stageChatNote()||author===('~'+api.ship))return;
+  const k=nid+'|'+id;if(_stageSeenMsgs.has(k))return;
+  _stageSeenMsgs.add(k);_stageUnread++;
+  stageSync();
+}
+// ---- the top left: the note, CONTACTS, DMS (see above) ----
+// the note the top bar is about: the frame's, the call's, or the one an app was opened from
+// (a document too, which has no chat but has members and a menu)
+function stageTopNote(){
+  const s=_stage;if(!s)return null;
+  const nid=s.kind==='call'?(state.inCall||s.noteId):s.noteId;
+  if(!nid)return null;
+  if(nid!=='cover'&&!state.notes[nid])return null;
+  return nid;
+}
+// unread DMs: the only news the stage tells of
+function stageDmUnread(){
+  let c=0;
+  for(const id of state.notifications||[]){if(id===_stageDm)continue;const n=state.notes[id];if(n&&n.type==='dm')c++}
+  return c;
+}
+function stageNotifSync(){
+  if(!_stage)return;
+  const unread=stageDmUnread();
+  const dot=document.getElementById('stageDmDot');
+  if(dot&&dot.hidden===(unread>0))dot.hidden=!(unread>0);
+  const db=document.getElementById('stageDmsBtn');
+  if(db){const lbl=_stageDm?'Close the conversation':(unread?'Direct messages ('+unread+' unread)':'Direct messages');if(db.title!==lbl){db.title=lbl;db.setAttribute('aria-label',lbl)}}
+  // a DM asked for from a profile while staged opens here as soon as it exists
+  if(_stageDmFor){const r=findDmRoot(_stageDmFor);if(r){_stageDmFor=null;stageOpenDm(r.id);return}}
+  // the DM in the window was left or deleted
+  if(_stageDm&&!state.notes[_stageDm]){stageCloseDm();return}
+  stageTopSync();
+}
+function stageTopSync(){
+  const nid=stageTopNote();
+  const nb=document.getElementById('stageNoteBtn');
+  if(nb){
+    const show=!!nid;
+    if(nb.hidden===show)nb.hidden=!show;
+    if(show){const nm=stageNoteName(nid),el=document.getElementById('stageNoteName');if(el&&el.textContent!==nm)el.textContent=nm;if(nb.title!==nm){nb.title=nm;nb.setAttribute('aria-label','Note: '+nm)}}
+  }
+  for(const [id,k] of [['stageNoteBtn','note'],['stageContactsBtn','contacts'],['stageDmsBtn','dms']]){
+    const b=document.getElementById(id);if(!b)continue;
+    const on=_stagePanel===k;
+    b.setAttribute('aria-expanded',on?'true':'false');
+    b.classList.toggle('on',on||(k==='dms'&&!!_stageDm));
+  }
+  if(_stagePanel==='note'&&!nid)stagePanelClose(true);
+}
+function stagePanelToggle(kind){
+  if(!_stage)return;
+  if(_stagePanel===kind){stagePanelClose();return}
+  const p=document.getElementById('stagePanel');if(!p)return;
+  _stagePanel=kind;_stagePanelQuery='';
+  stageNoticeHide();
+  p.className='stage-panel stage-panel-'+kind;
+  p.setAttribute('aria-label',{note:'Note',contacts:'Contacts',dms:'Direct messages'}[kind]);
+  stagePanelBuild();
+  p.hidden=false;
+  stagePanelPlace();
+  stageTopSync();
+  // the keys come out of the app into the panel, so Esc and typing reach it (a panel, not
+  // its search box: a phone keeps its keyboard down)
+  try{p.focus({preventScroll:true})}catch(e){}
+}
+// quiet: something else takes over from here (a dialog, a DM), so the keys stay put
+function stagePanelClose(quiet){
+  if(!_stagePanel)return;
+  _stagePanel=null;
+  if(_stagePanelTimer){clearTimeout(_stagePanelTimer);_stagePanelTimer=0}
+  const p=document.getElementById('stagePanel');
+  if(p){const a=document.activeElement;if(a&&p.contains(a))try{a.blur()}catch(e){}p.hidden=true;p.innerHTML=''}
+  stageTopSync();
+  if(!quiet)stageHandBack();
+}
+// under its own button; on a phone across the width (CSS)
+function stagePanelPlace(){
+  const p=document.getElementById('stagePanel');if(!p||p.hidden||!_stagePanel)return;
+  const btn=document.getElementById({note:'stageNoteBtn',contacts:'stageContactsBtn',dms:'stageDmsBtn'}[_stagePanel]);
+  const r=btn?btn.getBoundingClientRect():null;
+  const w=p.offsetWidth||300;
+  p.style.left=Math.round(Math.max(8,Math.min(r?r.left:8,window.innerWidth-w-8)))+'px';
+}
+function stagePanelBuild(){
+  const p=document.getElementById('stagePanel');if(!p)return;
+  const k=_stagePanel;
+  const ph={note:'search members...',contacts:'search contacts...',dms:'search DMs...'}[k];
+  const search='<input class="sp-search" id="stagePanelSearch" type="text" placeholder="'+ph+'" autocomplete="off" spellcheck="false">';
+  p.innerHTML=k==='note'
+    ?'<div class="sp-body" id="stagePanelBody"></div><div id="stagePanelMembers"><div class="sp-sec" id="stagePanelMembersHead">MEMBERS</div>'+search+'<div class="sp-list" id="stagePanelList"></div></div>'
+    :search+'<div class="sp-list" id="stagePanelList"></div>';
+  const inp=document.getElementById('stagePanelSearch');
+  if(inp)inp.addEventListener('input',function(){_stagePanelQuery=inp.value;stagePanelPaint()});
+  stagePanelPaint();
+}
+// what changed while a panel is open shows in it (a little after, never more than one
+// repaint at a time)
+function stagePanelSoon(){
+  if(_stagePanelTimer)return;
+  _stagePanelTimer=setTimeout(function(){_stagePanelTimer=0;if(_stagePanel)stagePanelPaint()},120);
+}
+function stagePanelPaint(){
+  const k=_stagePanel;if(!k)return;
+  const list=document.getElementById('stagePanelList');if(!list)return;
+  const q=_stagePanelQuery||'';
+  if(k==='note'){
+    const nid=stageTopNote();if(!nid){stagePanelClose(true);return}
+    const note=nid==='cover'?null:state.notes[nid];
+    let head='<div class="sp-head"><div class="sp-title">'+escHtml(stageNoteName(nid))+'</div>';
+    if(note&&note.headline)head+='<div class="sp-sub">'+escHtml(note.headline)+'</div>';
+    if(note){const c=(note.users||[]).length;head+='<div class="sp-meta">'+(note.type==='gossip'?'gossip':(c+' member'+(c!==1?'s':'')+' · '+escHtml(note.type||'')))+'</div>'}
+    head+='</div>';
+    const acts=(note&&!note.isSpecial?noteMenuHtml(note,{noLeave:true})+'<div class="context-menu-divider"></div>':'')+'<div class="context-menu-item" data-sp="info">Info</div>';
+    document.getElementById('stagePanelBody').innerHTML=head+'<div class="sp-acts">'+acts+'</div>';
+    const mem=document.getElementById('stagePanelMembers');
+    const showMembers=!!note&&note.type!=='gossip';
+    if(mem)mem.hidden=!showMembers;
+    if(showMembers){
+      list.innerHTML=renderNoteInfoMemberRows(note,q)||'<div class="sp-empty">No one matches</div>';
+      bindNoteInfoMemberRows(list,note);
+      const mh=document.getElementById('stagePanelMembersHead');if(mh){const c=(note.users||[]).length;mh.textContent='MEMBERS ('+c+')'}
+    }
+    return;
+  }
+  if(k==='contacts'){
+    const nq=normalizeSearch(q);
+    const ships=contactShipsSorted().filter(function(sh){return !nq||sh.toLowerCase().includes(nq)||displayName(sh).toLowerCase().includes(nq)});
+    list.innerHTML='';
+    if(!ships.length){list.innerHTML='<div class="sp-empty">'+(nq?'No one matches':'No contacts discovered yet')+'</div>';return}
+    for(const sh of ships)list.appendChild(makeContactItem(sh));
+    return;
+  }
+  const rows=stageDmRows(q);
+  if(!rows.length){list.innerHTML='<div class="sp-empty">'+(normalizeSearch(q)?'No DM matches':'No DMs yet')+'</div>';return}
+  list.innerHTML=rows.map(function(r){
+    return '<div class="sp-dm'+(r.unread?' unread':'')+'" data-dm="'+escAttr(r.n.id)+'" title="'+escAttr(r.name)+'"><span class="sp-av">'+avatarHtml(r.cp)+'</span>'
+      +'<span class="sp-who">'+escHtml(r.name)+'</span><span class="sp-prev">'+escHtml(r.prev)+'</span>'+(r.unread?'<i class="sp-dot"></i>':'')+'</div>';
+  }).join('');
+}
+// the DMs, unread first, then the latest
+function stageDmRows(q){
+  const nq=normalizeSearch(q||'');
+  const out=[];
+  for(const n of Object.values(state.notes)){
+    if(!n||n.type!=='dm')continue;
+    const cp=dmCounterparty(n);if(!cp)continue;
+    const name=noteDisplayName(n)||cp;
+    if(nq&&!(name.toLowerCase().includes(nq)||cp.toLowerCase().includes(nq)))continue;
+    const lp=n.lastPreview?String(n.lastPreview):'';
+    const raw=(lp&&lp.charCodeAt(0)!==1&&!isArtDeleteControl(lp)&&!isCallControl(lp))?lp.replace(/\n/g,' '):'';
+    out.push({n:n,cp:cp,name:name,prev:raw?receiptPlainText(raw):'',unread:n.id!==_stageDm&&state.notifications.has(n.id),t:state.noteActivity[n.id]||0});
+  }
+  out.sort(function(a,b){return (b.unread-a.unread)||(b.t-a.t)});
+  return out;
+}
+function stagePanelClick(e){
+  const k=_stagePanel;if(!k)return;
+  const dm=e.target.closest('[data-dm]');
+  if(dm){stageOpenDm(dm.getAttribute('data-dm'));return}
+  if(k!=='note')return;
+  const it=e.target.closest('.context-menu-item');if(!it)return;
+  const nid=stageTopNote();
+  if(it.dataset.sp==='info'){
+    stagePanelClose(true);
+    if(nid==='cover')openCoverInfoModal();else if(nid&&state.notes[nid])openNoteInfoModal(state.notes[nid]);
+    return;
+  }
+  if(!nid||!state.notes[nid]||it.classList.contains('disabled'))return;
+  const act=it.dataset.action;
+  // public / private / secret, write / read only: the panel stays and shows the change
+  if(act==='visibility'||act==='writable'){noteMenuAct(nid,it);stagePanelPaint();return}
+  stagePanelClose(true);
+  noteMenuAct(nid,it);
+}
+// a DM in its own window under DMS. It is the chat column again: the DM becomes the open
+// note while it is shown, and the note open before comes back when it is closed.
+function stageOpenDm(nid){
+  if(!_stage||!nid||!state.notes[nid])return;
+  stagePanelClose(true);
+  stageNoticeHide();
+  const root=document.documentElement;
+  if(_stageChat){_stageChat=false;root.classList.remove('stage-chat')}
+  if(!_stageDm)_stageDmPrev=state.currentNoteId;
+  _stageDm=nid;
+  if(phoneMode()&&_stageTiles)_stageTiles=false;
+  if(nid!==state.currentNoteId)openNote(nid,{keepMobileView:true,keepStage:true});
+  stageChatHead(nid);
+  stageSync();
+  scheduleRender(nid);
+  stageFocusChat();
+}
+// quiet: the stage is going, or something else is about to lay it out
+function stageCloseDm(quiet){
+  if(!_stageDm)return;
+  const back=_stageDmPrev;
+  _stageDm=null;_stageDmPrev=null;
+  const root=document.documentElement;
+  root.classList.remove('stage-dm');
+  if(!_stageChat)root.classList.remove('stage-col');
+  const a=document.activeElement,chat=document.querySelector('.chat');
+  if(a&&chat&&chat.contains(a))try{a.blur()}catch(e){}
+  if(back&&back!==state.currentNoteId&&(back==='cover'||state.notes[back]))openNote(back,{keepMobileView:true,keepStage:true});
+  if(quiet)return;
+  stageSync();
+  stageHandBack();
+}
+// minimizing with a DM open: the staged frame's place is in its note's chat, which is drawn
+// again only when that note's messages come back. Wait for the place (watching the chat,
+// at most 3 s), then put the frame back into it -- rather than ending it for want of one.
+function stagePlaceReady(s){
+  if(s.kind==='frame')return !!(s.rec&&document.getElementById(s.rec.hostId));
+  if(s.kind==='legacy')return !!document.getElementById(s.iframeId+'-stageph');
+  return true;
+}
+function stageLeaveWhenPlaced(s,o){
+  let done=false,mo=null,t=0;
+  const go=function(){if(done)return;done=true;if(mo)mo.disconnect();clearTimeout(t);if(_stage===s)stageLeave(o)};
+  if(typeof MutationObserver==='function'){
+    mo=new MutationObserver(function(){if(stagePlaceReady(s))go()});
+    mo.observe(document.querySelector('.chat')||document.body,{childList:true,subtree:true});
+  }
+  t=setTimeout(go,3000);
+}
+// a call that starts somewhere while something is staged: said under the bar
+function stageCallWatch(){
+  if(!_stage)return;
+  const live=state.activeCalls||{};
+  for(const nid of Object.keys(live)){
+    if(_stageCallsSeen.has(nid))continue;
+    _stageCallsSeen.add(nid);
+    if(nid===state.inCall||!noteSupportsCalls(nid)||callBootedMe(nid))continue;
+    if(nid===stageChatNote())stageNotice('A call started here','JOIN',function(){stageNoticeHide();toggleCall(nid)});
+    else stageNotice('A call started in '+stageNoteName(nid),'GO',function(){stageNoticeHide();stageLeave();openNote(nid)});
+    _stageNoticeFor=nid;
+  }
+  for(const nid of Array.from(_stageCallsSeen))if(!live[nid])_stageCallsSeen.delete(nid);
+}
+function stageNotice(text,act,fn){
+  const n=document.getElementById('stageNotice');if(!n)return;
+  n.textContent='';
+  const sp=document.createElement('span');sp.textContent=text;n.appendChild(sp);
+  if(act){const b=document.createElement('button');b.type='button';b.textContent=act;b.onclick=fn;n.appendChild(b)}
+  n.hidden=false;
+  if(_stageNoticeTimer)clearTimeout(_stageNoticeTimer);
+  _stageNoticeTimer=setTimeout(stageNoticeHide,12000);
+}
+function stageNoticeHide(){
+  _stageNoticeFor=null;
+  if(_stageNoticeTimer){clearTimeout(_stageNoticeTimer);_stageNoticeTimer=null}
+  const n=document.getElementById('stageNotice');if(n)n.hidden=true;
+}
+// a video asked for full screen from the call tab: the app goes back to its place and the
+// call view takes the stage with that video big
+function stageVideoFull(key){
+  stageLeave();
+  if(!phoneMode()){
+    if(!_theaterKey)enterTheater(key);
+    else if(_theaterKey!==key){_theaterKey=key;renderCallRail()}
+  }
+  enterRailFullscreen();
 }
 // the room the bars take, measured as they are laid out right now
 function stageLayout(){
-  const root=document.documentElement.style;
-  if(!_stage){root.removeProperty('--stage-top');root.removeProperty('--stage-bottom');root.removeProperty('--stage-right');return}
-  const bar=document.getElementById('stageBar');
-  root.setProperty('--stage-top',((bar&&bar.offsetHeight)||38)+'px');
-  const cc=document.getElementById('callControls');
-  const cb=document.documentElement.classList.contains('stage-callbar')&&cc?cc.offsetHeight:0;
-  root.setProperty('--stage-bottom',cb+'px');
-  const cw=phoneMode()?window.innerWidth:Math.min(420,Math.round(window.innerWidth*0.42));
-  root.setProperty('--stage-chat-w',cw+'px');
-  root.setProperty('--stage-right',(_stageChat&&!phoneMode()?cw:0)+'px');
+  const st=document.documentElement.style;
+  if(!_stage){st.removeProperty('--stage-top');st.removeProperty('--stage-bottom');return}
+  const vh=window.innerHeight;
+  let top=0,bottom=0;
+  const tb=document.getElementById('stageTopBar');
+  if(tb&&!tb.hidden){const r=tb.getBoundingClientRect();if(r.height)top=r.bottom}
+  // a DM's window hangs under DMS
+  const db=document.getElementById('stageDmsBtn');
+  if(db&&!db.hidden){const r=db.getBoundingClientRect(),w=Math.min(340,window.innerWidth-16);st.setProperty('--stage-dm-left',Math.round(Math.max(8,Math.min(r.left,window.innerWidth-w-8)))+'px')}
+  const bb=document.getElementById('stageBottomBar');
+  if(bb&&!bb.hidden){const r=bb.getBoundingClientRect();if(r.height)bottom=vh-r.top}
+  st.setProperty('--stage-top',Math.ceil(top)+'px');
+  st.setProperty('--stage-bottom',Math.ceil(bottom)+'px');
+  stagePanelPlace();
 }
-// once a visit: how to get the mouse back from a game that has taken it
-function stageHint(){
-  const h=document.getElementById('stageHint');if(!h)return;
-  if(_stageHinted||!_stage||_stage.kind==='call'){h.hidden=true;return}
-  _stageHinted=true;
-  h.textContent='If the app has your mouse, press Esc first. Ctrl+Shift+G or ▁ minimizes.';
-  h.hidden=false;
-  setTimeout(()=>{h.hidden=true;stageLayout()},7000);
+// the bars change size as calls come and go (ADMIN, REC, a status line): measure again
+function stageWatchBars(on){
+  if(typeof ResizeObserver!=='function')return;
+  if(!_stageBarsRO)_stageBarsRO=new ResizeObserver(function(){if(_stage)stageLayout()});
+  _stageBarsRO.disconnect();
+  if(!on)return;
+  for(const id of ['stageTopBar','stageBottomBar']){const el=document.getElementById(id);if(el)_stageBarsRO.observe(el)}
 }
+// ---- the keyboard while something is staged (see above) ----
+const STAGE_ONE_CLICK='#stageBar button,#stageTop button,#stageChatBtn,#muteBtn,#videoBtn,#screenBtn,#stageVideosBtn';
+const STAGE_PANELS='#stagePanel,.modal-overlay.open,.wallet-modal-overlay.open,.grimoire-overlay,.plugin-tool-overlay.open,#file-fullscreen,.nb-fork-overlay,'
+  +'.context-menu,.msg.show-actions .msg-actions,#callDeviceMenu,#callAdminMenu,#callRecMenu,.attach-menu.open,.mention-dropdown.open';
+const STAGE_TYPING='input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+function stageVisible(el){return !!el&&el.isConnected&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'}
+function stagePanelOpen(){return Array.from(document.querySelectorAll(STAGE_PANELS)).some(stageVisible)}
+// where the keys belong while nothing of Noltbook's wants them: the staged app's frame
+function stageKeyboardHome(){
+  const s=_stage;if(!s)return null;
+  let f=null;
+  if(s.kind==='frame')f=s.rec&&s.rec.iframe;
+  else if(s.kind==='legacy')f=s.iframe;
+  else if(s.kind==='app')f=document.querySelector('#embeddedAppBody iframe');
+  return f&&f.isConnected?f:null;
+}
+function stageSettle(){
+  const home=stageKeyboardHome(),a=document.activeElement;
+  if(!home||a===home)return;
+  // a box being typed in keeps them -- not the chat's own while the chat is shut (it is
+  // under the stage then, out of sight)
+  if(a&&a!==document.body&&a.matches&&a.matches(STAGE_TYPING)&&stageVisible(a)&&!(!(_stageChat||_stageDm)&&a.closest&&a.closest('.chat')))return;
+  if(stagePanelOpen())return;
+  try{home.focus({preventScroll:true})}catch(e){}
+}
+function stageHandBack(){setTimeout(stageSettle,0)}
+document.addEventListener('mousedown',function(e){
+  if(stageKeyboardHome()&&e.target&&e.target.closest&&e.target.closest(STAGE_ONE_CLICK))e.preventDefault();
+},true);
+document.addEventListener('click',function(){if(stageKeyboardHome())setTimeout(stageSettle,0)},true);
+window.addEventListener('keydown',function(e){
+  if(!_stage||e.defaultPrevented||e.isComposing)return;
+  if(e.key==='Escape'){
+    // the top bar's panel first, then a DM's window or the chat
+    if(_stagePanel){e.preventDefault();stagePanelClose();return}
+    if(_stageChat||_stageDm){
+      const a=document.activeElement,chat=document.querySelector('.chat');
+      if((a&&chat&&chat.contains(a))||!stagePanelOpen()){e.preventDefault();if(_stageDm)stageCloseDm();else stageToggleChat(false);return}
+    }
+    if(stageKeyboardHome())setTimeout(stageSettle,0);
+    return;
+  }
+  if(e.key==='Enter'&&!e.repeat&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!_stageChat&&!_stageDm){
+    const a=document.activeElement;
+    if(a&&a!==document.body&&a.closest&&a.closest('input,textarea,select,button,a,iframe,[contenteditable],[role="dialog"]'))return;
+    if(stagePanelOpen()||!stageChatNote())return;
+    e.preventDefault();stageToggleChat(true);
+  }
+});
 // Ctrl+Shift+G minimizes -- also inside a frame this page may listen to (a same-origin app);
-// a sandboxed frame keeps its keys to itself, and there it is Esc and the bar
+// a sandboxed frame keeps its keys to itself, and there it is the cross on the top bar
 function stageKey(e){
   if(_stage&&e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyG'){e.preventDefault();e.stopPropagation();stageLeave()}
 }
@@ -9865,12 +11296,30 @@ function stageListenInside(ifr){
 }
 window.addEventListener('keydown',stageKey,true);
 window.addEventListener('resize',()=>{if(_stage)stageLayout()});
+if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',()=>{if(_stage)stageLayout()});
 document.getElementById('stageMinBtn').addEventListener('click',()=>stageLeave());
-document.getElementById('stageCloseBtn').addEventListener('click',()=>{if(_stage&&_stage.kind==='app')closeEmbeddedApp();else stageLeave()});
-document.getElementById('stageChatBtn').addEventListener('click',stageToggleChat);
+document.getElementById('stageMeBtn').addEventListener('click',()=>openProfileModal());
+document.getElementById('stageCallBtn').addEventListener('click',()=>{const t=stageCallTarget();if(t)toggleCall(t.nid)});
+document.getElementById('stageNoteBtn').addEventListener('click',()=>stagePanelToggle('note'));
+document.getElementById('stageContactsBtn').addEventListener('click',()=>stagePanelToggle('contacts'));
+document.getElementById('stageDmsBtn').addEventListener('click',()=>{if(_stageDm)stageCloseDm();else stagePanelToggle('dms')});
+document.getElementById('stagePanel').addEventListener('click',stagePanelClick);
+// a click anywhere else puts the panel away -- into the staged app too, which this page
+// only learns of as the window losing the keys to that frame
+document.addEventListener('pointerdown',function(e){
+  if(!_stagePanel)return;
+  const t=e.target;
+  if(t&&t.closest&&(t.closest('#stagePanel')||t.closest('#stageTop')))return;
+  stagePanelClose();
+},true);
+window.addEventListener('blur',function(){
+  if(!_stagePanel)return;
+  setTimeout(function(){const a=document.activeElement;if(_stagePanel&&a&&a.tagName==='IFRAME')stagePanelClose(true)},0);
+});
+document.getElementById('stageChatBtn').addEventListener('click',()=>stageToggleChat());
 document.getElementById('embeddedAppStage').addEventListener('click',()=>{
   if(document.getElementById('embeddedAppOverlay').classList.contains('open'))
-    stageEnter({kind:'app',title:document.getElementById('embeddedAppTitle').textContent||'App',noteId:null});
+    stageEnter({kind:'app',title:document.getElementById('embeddedAppTitle').textContent||'App',noteId:state.currentNoteId||null,desk:embeddedAppDesk});
 });
 function pluginArtifactHasPendingUpdate(artifactId){
   for(const rec of pluginFrames.values())if(rec.spec&&rec.spec.artifactId===artifactId&&rec.pendingUpdate)return true;
@@ -10245,6 +11694,7 @@ function clearPastedAppArtifact(){
 }
 function handleComposerInput(el){
   autoResize(el);
+  syncSendBtn();
   if(_pendingPastedAppArtifact&&el&&el.value.trim())clearPastedAppArtifact();
 }
 function insertComposerText(text){
@@ -10333,12 +11783,12 @@ function openEmbeddedApp(href,desk,title,sizeHint,context,source){
   const hostId='embedded-app-host-'+(++pluginFrameSeq);host.id=hostId;host.className='plugin-frame-host';body.appendChild(host);
   const manifest=noltbookAppManifest(desk),size=pluginSurfaceSize(sizeHint,'embedded')||pluginSurfaceSize(manifest&&manifest.launch,'embedded');
   applyPluginShellSize(overlay&&overlay.querySelector('.embedded-app-shell'),'embedded',size);
-  embeddedAppHref=safe;document.getElementById('embeddedAppTitle').textContent=title||('%'+desk);
+  embeddedAppHref=safe;embeddedAppDesk=desk;document.getElementById('embeddedAppTitle').textContent=title||('%'+desk);
   overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');
   pluginHosts.set(hostId,{mode:'embedded-app',desk:desk,publisher:appPublisher(desk)||null,noteId:state.currentNoteId,replyToEid:null,persistent:true,href:safe,width:size&&size.width,height:size&&size.height,media:!!(sizeHint&&sizeHint.media),pointerLock:!!(sizeHint&&sizeHint.pointerLock),context:context||null,sourceArtifactId:(source&&source.artifactId)||null,sourceNoteId:(source&&source.noteId)||null,sourceDesk:(source&&source.desk)||null});
   mountPluginHost(hostId,true);
   // an app opens straight onto the stage; minimizing gives the window above
-  stageEnter({kind:'app',title:title||('%'+desk),noteId:null});
+  stageEnter({kind:'app',title:title||('%'+desk),noteId:state.currentNoteId||null,desk:desk});
 }
 // nb:open-app bridge: a registered plugin iframe asks the host to open the normal embedded
 // app overlay (same surface as a manual app launch). Generic: same-origin local app hrefs only,
@@ -11780,7 +13230,9 @@ async function viewProfileDm(ship){
   if(overlay&&overlay.id!=='noteModal')overlay.remove();
   // find canonical DM root for this exact pair
   const existing=findDmRoot(ship);
-  if(existing){openNote(existing.id);return}
+  // while something is staged, the DM opens in its own window over it
+  if(existing){if(_stage){stageOpenDm(existing.id);return}openNote(existing.id);return}
+  if(_stage)_stageDmFor=ship;
   // create-dm will create the %dm root
   await api.poke('noltbook','noltbook-action',{action:'create-dm',data:{ship}});
 }
@@ -12423,7 +13875,11 @@ function applyPluginShellSize(shell,kind,size){
 function applyPluginArtifactHostSize(host,size){
   if(!host||!size)return;
   if(size.height!=null)host.style.minHeight=size.height+'px';
-  if(size.width!=null){host.style.width='min('+size.width+'px, 100%)';host.style.maxWidth='100%'}
+  if(size.width!=null){
+    host.style.width='min('+size.width+'px, 100%)';host.style.maxWidth='100%';
+    // the line above the frame carries STAGE: it lines up with the frame's right edge
+    if(host.parentElement)host.parentElement.style.setProperty('--nb-frame-w','min('+size.width+'px, 100%)');
+  }
 }
 function pluginManifestPerm(src,perm){
   if(!src||typeof src!=='object')return false;
@@ -16382,31 +17838,32 @@ function updateCallUI(){
     indicator.classList.add('active');
     countEl.textContent=call.participants.length;
     if(state.inCall===noteId){
-      btn.textContent='END';
+      setIconBtn(btn,'end','Leave the call');
       btn.classList.add('in-call');
       btn.classList.remove('joinable');
     }else if(callBootedMe(noteId)){
       // removed from THIS call by the host or an admin; the host's ship refuses a rejoin
-      btn.textContent='REMOVED';
+      setIconBtn(btn,'removed','Removed from this call');
       btn.classList.remove('in-call');
       btn.classList.remove('joinable');
     }else{
-      btn.textContent='JOIN';
+      setIconBtn(btn,'join','Join the call');
       btn.classList.remove('in-call');
       btn.classList.add('joinable');
     }
   }else{
     indicator.classList.remove('active');
     if(state.inCall===noteId){
-      btn.textContent='END';
+      setIconBtn(btn,'end','Leave the call');
       btn.classList.add('in-call');
       btn.classList.remove('joinable');
     }else{
-      btn.textContent='CALL';
+      setIconBtn(btn,'call','Start a call');
       btn.classList.remove('in-call');
       btn.classList.remove('joinable');
     }
   }
+  btn.classList.toggle('removed',btn.dataset.nbiKey==='removed|');
   renderCallRail();
   updateCallRestoreUI();
   renderNoteList();
@@ -16792,6 +18249,7 @@ function unparkTheater(){
 function toggleTileExpand(tile){
   if(!tile)return;
   const key=tile.getAttribute('data-key');
+  if(_stage&&_stage.kind!=='call'){stageVideoFull(key);return}
   if(!_theaterKey){enterTheater(key);return}
   if(_theaterKey===key){exitTheaterExplicit();return}   // deliberate: forget the stage
   _theaterKey=key;          // restage; stays in theater and keeps fullscreen if active
@@ -16802,8 +18260,10 @@ function toggleTileExpand(tile){
 function enterRailFullscreen(){
   const rail=document.getElementById('callRail');
   if(!rail||(_stage&&_stage.kind==='call'))return;
+  const from=rail.getBoundingClientRect();
   _railFsFallback=true;rail.classList.add('rail-fs-fallback');
-  stageEnter({kind:'call',title:'Call',noteId:state.inCall||state.currentNoteId||null});
+  const cn=state.inCall||state.currentNoteId||null;
+  stageEnter({kind:'call',title:cn?'Call · '+stageNoteName(cn):'Call',noteId:cn,from:from});
   applyTheaterWidth();
   syncStagedFsBtn();
 }
@@ -17320,26 +18780,26 @@ function renderCallRail(){
 // button's state class, aria-pressed and title from rtcManager, so a denied permission,
 // a browser-chrome "stop sharing", a re-render and a manual toggle can never disagree.
 function syncCallControls(){
-  const set=(id,on,offClass,titleOn,titleOff)=>{
+  const set=(id,on,offClass,titleOn,titleOff,iconOn,iconOff)=>{
     const b=document.getElementById(id);
     if(!b)return;
     b.classList.remove('on','off','idle','offer','active','muted-state');
     b.classList.add(on?'on':offClass);
     if(id==='muteBtn'&&!on)b.classList.add('muted-state');
     b.setAttribute('aria-pressed',on?'true':'false');
-    b.title=on?titleOn:titleOff;
+    setIconBtn(b,on?iconOn:iconOff,on?titleOn:titleOff);
   };
-  // MIC is "on" when NOT muted; muted is red AND keeps the slash.
-  set('muteBtn',!rtcManager.muted,'off','Microphone on','Microphone muted');
-  set('videoBtn',!!rtcManager.videoOn,'off','Camera on','Camera off');
+  // MIC is "on" when NOT muted; muted is red AND struck through.
+  set('muteBtn',!rtcManager.muted,'off','Microphone on','Microphone muted','mic','micOff');
+  set('videoBtn',!!rtcManager.videoOn,'off','Camera on','Camera off','cam','camOff');
   // SCREEN idle is amber, not red -- it is an offer, not a fault. Sharing turns it green.
-  set('screenBtn',!!rtcManager.screenOn,'offer','Sharing screen','Share screen');
+  set('screenBtn',!!rtcManager.screenOn,'offer','Sharing screen','Share screen','screen','screen');
   // muted by the host or an admin: MIC, CAM and SCREEN are locked off for this call
   const locked=callMutedMe();
   document.getElementById('muteBtn').disabled=locked;
   document.getElementById('videoBtn').disabled=locked||callDeviceBusy||callCameraBusy;
   document.getElementById('screenBtn').disabled=locked||callDeviceBusy||_screenPending;
-  if(locked)for(const id of ['muteBtn','videoBtn','screenBtn'])document.getElementById(id).title='Muted by the host or an admin of this call';
+  if(locked)for(const id of ['muteBtn','videoBtn','screenBtn']){const b=document.getElementById(id);b.title='Muted by the host or an admin of this call';b.setAttribute('aria-label',b.title)}
   // ADMIN: the host and call admins only; an open menu follows every call and role change
   const adm=document.getElementById('callAdminBtn');
   if(adm){const v=callAdminVisible();if(adm.hidden===v)adm.hidden=!v;syncCallAdminMenu()}
@@ -17354,9 +18814,9 @@ function syncCallControls(){
     if(rb.hidden===show)rb.hidden=!show;
     rb.classList.remove('on','off','idle','offer','active','muted-state');
     rb.classList.add((r||callRec.active)?'off':'offer');
-    const txt=callRec.active?('STOP '+callRecElapsed()):((callRec.wanted||callRec.starting)?'REC…':(r?'● REC':'REC'));
-    if(rb.textContent!==txt)rb.textContent=txt;
-    rb.title=callRec.active?'Stop recording and save the file':(r?displayName(r.by)+' is recording this call':'Record this call');
+    const rt=callRec.active?'Stop recording and save the file':(r?displayName(r.by)+' is recording this call':'Record this call');
+    if(callRec.active)setIconBtn(rb,'stop',rt,callRecElapsed());
+    else setIconBtn(rb,'rec',rt,(callRec.wanted||callRec.starting)?'…':'');
     syncCallRecording();
   }
   // ADMIN, REC and the gear move to a second row while ADMIN or REC is shown
@@ -17583,16 +19043,16 @@ function callDebugInit(){
   callDebugRefresh();
   _callDebugTimer=setInterval(callDebugRefresh,500);
 }
-async function toggleCall(){
+async function toggleCall(nid){
   if(_callPending){callDebugMark('tap ignored: call operation pending');return}
   _callPending=true;
   callDebugMark('call button handler entered');
-  try{await _toggleCallInner()}
+  try{await _toggleCallInner(typeof nid==='string'?nid:null)}
   catch(e){callDebugMark('call handler exception: '+(e&&e.message?e.message:'unknown'));throw e}
   finally{_callPending=false;callDebugRefresh()}
 }
-async function _toggleCallInner(){
-  const noteId=state.currentNoteId;
+async function _toggleCallInner(nid){
+  const noteId=nid||state.currentNoteId;
   console.log('[toggleCall] noteId=',noteId,'inCall=',state.inCall,'activeCalls=',JSON.stringify(state.activeCalls[noteId]||null));
   // a non-call surface can never START or JOIN; only an in-progress call may be ENDed
   if(!noteSupportsCalls(noteId)&&state.inCall!==noteId){callDebugMark('note does not support calls');return}

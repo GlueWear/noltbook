@@ -698,6 +698,10 @@
       ::  verify REQUEST to the claimed author: EID only. The author replies with its stored
       ::  canonical %remote-mesh-delete record iff mesh-tomb-meta holds that eid; else ignores.
       [%remote-mesh-delete-verify eid=@uv]
+      ::  a Cover / user-gossip post was edited: its author's revision is now `rev`.
+      ::  Untrusted (relayed): a holder only marks its envelope stale, and accepts the new
+      ::  text solely from the author. Old builds nack it, which changes nothing.
+      [%remote-mesh-edit note-id=@ta eid=@uv msg-id=@da author=@p rev=@ud]
       ::  ===== ordinary-DM origin-hosting wires (Phase 0 — INACTIVE SCHEMA) =====
       ::  Schema foundation ONLY: in this phase the receivers are explicit no-ops, no
       ::  sender emits them, and no advertisement is stored or answered. Legacy
@@ -876,6 +880,10 @@
       [%call-mod note-id=@ta target=@p op=@tas]
       [%clear-calls ~]
       [%fetch-cover-msg note-id=@ta author=@p msg-id=@da eid=(unit @uv)]
+      ::  read one Cover / user-gossip post by remote scry, from the author's published
+      ::  /mesh/<note>/<eid>/<hash> (case 1); cancel=& withdraws that read. The browser
+      ::  falls back to %fetch-cover-msg when no answer comes.
+      [%mesh-scry note-id=@ta author=@p eid=@uv hash=@uv cancel=?]
       [%set-headline id=@ta headline=@t]
       [%request-join note-id=@ta host=@p]
       [%approve-join note-id=@ta ship=@p]

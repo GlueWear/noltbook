@@ -705,6 +705,173 @@
       ::  ===== DM receipt queues =====
       dm-acks=(map [@ta @p] dm-ack)
   ==
+::  ===== request lanes =====
+::  A post-text request (%fetch, us asking an author) and its answer (%reply, an
+::  author answering us) once each rode a wire unique to that post, and Gall keeps
+::  every poke flow forever, so each request left two flows behind for good. They now
+::  ride a small pool of numbered lanes per [kind ship]: an idle lane first, else a new
+::  one up to +lane-cap, else the least loaded. A lane is retired only once another
+::  lane to the same ship was acked while it waited (+lane-stale ago), so a single
+::  wedged message costs one lane, never the feature; an offline ship never retires
+::  its lanes. Receivers never see wires: no protocol change, old builds unaffected.
++$  nb-lane  [n=@ud since=@da seen=(unit @da)]
++$  nb-pool  [next=@ud lanes=(map @ud nb-lane)]
+::  state-84: state-83 plus the request lanes. state-83 is FROZEN from here on.
++$  state-84
+  $:  %84
+      notes=(map @ta note:noltbook)
+      messages=(map @ta (list message:noltbook))
+      artifacts=(map @ta artifact:noltbook)
+      profiles=(map @p profile:noltbook)
+      transactions=(list transaction:noltbook)
+      current-note=@ta
+      peers=(set @p)
+      has-avatar=?
+      pal-outgoing=(set @p)
+      pal-incoming=(set @p)
+      pal-blocked=(set @p)
+      blocked-by=(set @p)
+      dial=@ud
+      gossip-hops=(map @da @ud)
+      mentions=(map @ta (list [id=@da eid=(unit @uv) author=@p]))
+      calls=(map @ta call-snapshot:noltbook)
+      call-leases=(map @ta (map @p @da))
+      gossip-envelopes=(map @ta (map @da envelope:noltbook))
+      headlines=(map @ta @t)
+      seq-counters=(map @ta @ud)
+      join-requests=(map @ta (set @p))
+      note-admins=(map @ta (set @p))
+      note-muted=(map @ta (set @p))
+      artifact-envelopes=(map @ta (map @ta artifact-envelope:noltbook))
+      host-status=(map @ta ?(%host-deleted %host-unreachable))
+      fork-origin=(map @ta @uv)
+      fork-version=(map @ta @ud)
+      fork-of=(map @ta [host=@p nid=@ta])
+      pending-fork-invites=(map @ta pending-fork-invite:noltbook)
+      fork-invitees=(map @ta (set @p))
+      contacts=(set @p)
+      dm-prefs=(map @p dm-pref)
+      member-revs=(map @ta @ud)
+      fork-parent-version=(map @ta @ud)
+      host-checks=(map @ta @da)
+      notification-acks=(set durable-notification-ack:noltbook)
+      note-activity=(map @ta @da)
+      note-read=(map @ta @da)
+      attention=(map @ta (list attention-item:noltbook))
+      cleared-mentions=(map @ta (list [id=@da eid=(unit @uv)]))
+      via-by-eid=(map @uv via-app:noltbook)
+      note-pins=(map @ta note-pin:noltbook)
+      note-apps=(map @ta app-note-meta:noltbook)
+      note-active=(map @ta note-active:noltbook)
+      app-grants=(map @tas app-grant:noltbook)
+      note-unread-activity=(map @ta @da)
+      note-members=(map @ta (set @p))
+      app-notifications=(map [@tas @t] app-notification:noltbook)
+      dm-artifact-refs=(map @uv dm-artifact-ref:noltbook)
+      dm-artifact-tombs=(map @uv dm-artifact-tomb:noltbook)
+      dm-msg-tombs=(map dm-message-key:noltbook @da)
+      peer-proto=(map @p @ud)
+      pending-dm-fetches=(map @ta pending-dm-fetch:noltbook)
+      note-artifact-tombs=(map @ta note-artifact-tomb:noltbook)
+      mesh-tombs=(set @uv)
+      mesh-tomb-meta=(map @uv mesh-tomb:noltbook)
+      dm-imports=(map @uv dm-import:noltbook)
+      import-only-dms=(set @ta)
+      pending-icon-fetches=(map @ta pending-icon-fetch:noltbook)
+      pending-img-writes=(map @ta pending-img-write:noltbook)
+      pending-profile-lookups=(map @ud pending-profile-lookup:noltbook)
+      sfu-mode=call-transport:noltbook
+      documents=(map @ta document-current:noltbook)
+      document-history=(map @ta (list document-version:noltbook))
+      gossip-active=(map @ta (map [@p @tas] note-active:noltbook))
+      call-mods=(map @ta call-mod-snap:noltbook)
+      pal-declined=(set @p)
+      uav-asks=(map @p uav-ask)
+      ::  ===== DM receipt queues =====
+      dm-acks=(map [@ta @p] dm-ack)
+      ::  ===== request lanes (fetch-msg / msg-reply) =====
+      fetch-lanes=(map [?(%fetch %reply) @p] nb-pool)
+  ==
+::  state-85: state-84 plus the remote-scry publication record (+mesh-pub-sync).
+::  state-84 is FROZEN from here on.
++$  state-85
+  $:  %85
+      notes=(map @ta note:noltbook)
+      messages=(map @ta (list message:noltbook))
+      artifacts=(map @ta artifact:noltbook)
+      profiles=(map @p profile:noltbook)
+      transactions=(list transaction:noltbook)
+      current-note=@ta
+      peers=(set @p)
+      has-avatar=?
+      pal-outgoing=(set @p)
+      pal-incoming=(set @p)
+      pal-blocked=(set @p)
+      blocked-by=(set @p)
+      dial=@ud
+      gossip-hops=(map @da @ud)
+      mentions=(map @ta (list [id=@da eid=(unit @uv) author=@p]))
+      calls=(map @ta call-snapshot:noltbook)
+      call-leases=(map @ta (map @p @da))
+      gossip-envelopes=(map @ta (map @da envelope:noltbook))
+      headlines=(map @ta @t)
+      seq-counters=(map @ta @ud)
+      join-requests=(map @ta (set @p))
+      note-admins=(map @ta (set @p))
+      note-muted=(map @ta (set @p))
+      artifact-envelopes=(map @ta (map @ta artifact-envelope:noltbook))
+      host-status=(map @ta ?(%host-deleted %host-unreachable))
+      fork-origin=(map @ta @uv)
+      fork-version=(map @ta @ud)
+      fork-of=(map @ta [host=@p nid=@ta])
+      pending-fork-invites=(map @ta pending-fork-invite:noltbook)
+      fork-invitees=(map @ta (set @p))
+      contacts=(set @p)
+      dm-prefs=(map @p dm-pref)
+      member-revs=(map @ta @ud)
+      fork-parent-version=(map @ta @ud)
+      host-checks=(map @ta @da)
+      notification-acks=(set durable-notification-ack:noltbook)
+      note-activity=(map @ta @da)
+      note-read=(map @ta @da)
+      attention=(map @ta (list attention-item:noltbook))
+      cleared-mentions=(map @ta (list [id=@da eid=(unit @uv)]))
+      via-by-eid=(map @uv via-app:noltbook)
+      note-pins=(map @ta note-pin:noltbook)
+      note-apps=(map @ta app-note-meta:noltbook)
+      note-active=(map @ta note-active:noltbook)
+      app-grants=(map @tas app-grant:noltbook)
+      note-unread-activity=(map @ta @da)
+      note-members=(map @ta (set @p))
+      app-notifications=(map [@tas @t] app-notification:noltbook)
+      dm-artifact-refs=(map @uv dm-artifact-ref:noltbook)
+      dm-artifact-tombs=(map @uv dm-artifact-tomb:noltbook)
+      dm-msg-tombs=(map dm-message-key:noltbook @da)
+      peer-proto=(map @p @ud)
+      pending-dm-fetches=(map @ta pending-dm-fetch:noltbook)
+      note-artifact-tombs=(map @ta note-artifact-tomb:noltbook)
+      mesh-tombs=(set @uv)
+      mesh-tomb-meta=(map @uv mesh-tomb:noltbook)
+      dm-imports=(map @uv dm-import:noltbook)
+      import-only-dms=(set @ta)
+      pending-icon-fetches=(map @ta pending-icon-fetch:noltbook)
+      pending-img-writes=(map @ta pending-img-write:noltbook)
+      pending-profile-lookups=(map @ud pending-profile-lookup:noltbook)
+      sfu-mode=call-transport:noltbook
+      documents=(map @ta document-current:noltbook)
+      document-history=(map @ta (list document-version:noltbook))
+      gossip-active=(map @ta (map [@p @tas] note-active:noltbook))
+      call-mods=(map @ta call-mod-snap:noltbook)
+      pal-declined=(set @p)
+      uav-asks=(map @p uav-ask)
+      ::  ===== DM receipt queues =====
+      dm-acks=(map [@ta @p] dm-ack)
+      ::  ===== request lanes (fetch-msg / msg-reply) =====
+      fetch-lanes=(map [?(%fetch %reply) @p] nb-pool)
+      ::  ===== own Cover / user-gossip posts published for remote scry =====
+      ::  [note-id eid] -> the content hash its /mesh path was published under
+      mesh-pub=(map [@ta @uv] @uv)
+  ==
 +$  card  card:agent:gall
 ::
 ::  Gossip reservoir caps are now NO-OPS. "What you store/pass" (the gossip
@@ -2912,8 +3079,8 @@
 ::  lose==win. Group/fork/gossip-only fields hold no ordinary-DM data and are left
 ::  alone; pending-dm-fetches/dm-msg-tombs key by entry identity (not note-id).
 ++  reconcile-dm-roots
-  |=  [st=state-83 lose=@ta win=@ta cn=note:noltbook]
-  ^-  state-83
+  |=  [st=state-85 lose=@ta win=@ta cn=note:noltbook]
+  ^-  state-85
   ?:  =(lose win)  st
   =*  s  st
   ::  notes: install canonical winner, drop loser
@@ -3101,6 +3268,61 @@
 ::  empty lease map. A call in flight does NOT survive: every note that had one gets
 ::  a cleared record at generation 1 -- a real generation-bearing empty snapshot, so
 ::  the browser badge disappears on load and the next start allocates generation 2.
+++  upgrade-84-to-85
+  ::  Adds the remote-scry publication record, empty: the first load publishes every
+  ::  own Cover / gossip post (+mesh-pub-sync). Every other field carried verbatim.
+  |=  o=state-84
+  ^-  state-85
+  :*  %85
+      notes.o  messages.o  artifacts.o  profiles.o  transactions.o
+      current-note.o  peers.o  has-avatar.o
+      pal-outgoing.o  pal-incoming.o  pal-blocked.o  blocked-by.o
+      dial.o  gossip-hops.o  mentions.o  calls.o  call-leases.o
+      gossip-envelopes.o  headlines.o  seq-counters.o  join-requests.o
+      note-admins.o  note-muted.o  artifact-envelopes.o  host-status.o
+      fork-origin.o  fork-version.o  fork-of.o  pending-fork-invites.o
+      fork-invitees.o  contacts.o  dm-prefs.o  member-revs.o
+      fork-parent-version.o  host-checks.o  notification-acks.o
+      note-activity.o  note-read.o  attention.o  cleared-mentions.o
+      via-by-eid.o  note-pins.o  note-apps.o  note-active.o  app-grants.o
+      note-unread-activity.o  note-members.o  app-notifications.o
+      dm-artifact-refs.o  dm-artifact-tombs.o  dm-msg-tombs.o  peer-proto.o
+      pending-dm-fetches.o  note-artifact-tombs.o  mesh-tombs.o
+      mesh-tomb-meta.o  dm-imports.o  import-only-dms.o
+      pending-icon-fetches.o  pending-img-writes.o  pending-profile-lookups.o
+      sfu-mode.o  documents.o  document-history.o  gossip-active.o
+      call-mods.o  pal-declined.o  uav-asks.o  dm-acks.o  fetch-lanes.o
+      ::  new in %85
+      *(map [@ta @uv] @uv)
+  ==
+++  upgrade-83-to-84
+  ::  Adds the request lanes. Purely additive: every field is carried across verbatim.
+  ::  A request sent before this rode its own wire and is still answered there (on-agent
+  ::  %fetch-msg / %msg-reply), so every pool starts empty.
+  |=  o=state-83
+  ^-  state-84
+  :*  %84
+      notes.o  messages.o  artifacts.o  profiles.o  transactions.o
+      current-note.o  peers.o  has-avatar.o
+      pal-outgoing.o  pal-incoming.o  pal-blocked.o  blocked-by.o
+      dial.o  gossip-hops.o  mentions.o  calls.o  call-leases.o
+      gossip-envelopes.o  headlines.o  seq-counters.o  join-requests.o
+      note-admins.o  note-muted.o  artifact-envelopes.o  host-status.o
+      fork-origin.o  fork-version.o  fork-of.o  pending-fork-invites.o
+      fork-invitees.o  contacts.o  dm-prefs.o  member-revs.o
+      fork-parent-version.o  host-checks.o  notification-acks.o
+      note-activity.o  note-read.o  attention.o  cleared-mentions.o
+      via-by-eid.o  note-pins.o  note-apps.o  note-active.o  app-grants.o
+      note-unread-activity.o  note-members.o  app-notifications.o
+      dm-artifact-refs.o  dm-artifact-tombs.o  dm-msg-tombs.o  peer-proto.o
+      pending-dm-fetches.o  note-artifact-tombs.o  mesh-tombs.o
+      mesh-tomb-meta.o  dm-imports.o  import-only-dms.o
+      pending-icon-fetches.o  pending-img-writes.o  pending-profile-lookups.o
+      sfu-mode.o  documents.o  document-history.o  gossip-active.o
+      call-mods.o  pal-declined.o  uav-asks.o  dm-acks.o
+      ::  new in %84
+      *(map [?(%fetch %reply) @p] nb-pool)
+  ==
 ++  upgrade-82-to-83
   ::  Adds the DM receipt queues. Purely additive: every field is carried across
   ::  verbatim. A DM sent before this used a wire per message, and its receipt still
@@ -3432,8 +3654,8 @@
       pending-profile-lookups.o
   ==
 ++  migrate-dm-artifacts
-  |=  [our=@p st=state-83]
-  ^-  state-83
+  |=  [our=@p st=state-85]
+  ^-  state-85
   =*  s  st
   =/  targets=(list [aid=@ta a=artifact:noltbook])
     %+  murn  ~(tap by artifacts.s)
@@ -3445,7 +3667,7 @@
     ?~  nt  ~
     ?.  (is-ordinary-dm u.nt)  ~
     `[aid a]
-  |-  ^-  state-83
+  |-  ^-  state-85
   ?~  targets  s
   =/  a=artifact:noltbook  a.i.targets
   =/  eid=@uv  (dm-artifact-eid a)
@@ -4016,7 +4238,7 @@
 ::  than relying on that. See FUTURE(cleanup-scope) above for why these exclusions are
 ::  a group and must be relaxed together, never individually.
 ++  notebook-subtree-private
-  |=  [our=@p ids=(list @ta) st=state-83]
+  |=  [our=@p ids=(list @ta) st=state-85]
   ^-  ?
   ::  an empty subtree proves nothing.
   ?~  ids  %.n
@@ -4131,6 +4353,272 @@
   ?&  ?|(?=(%cover type.nt) ?=(%gossip type.nt))
       !=(%ars-rumors nid)
   ==
+::  mesh-edit-own: we edit our own Cover / user-gossip post. It is stored here, so it
+::  is edited here (revision +1). Followers -- the route its envelope took -- get a
+::  %remote-mesh-edit; a legacy post with no entry-meta cannot be addressed and is
+::  edited locally only.
+++  mesh-edit-own
+  |=  [=bowl:gall nid=@ta mid=@da eid=(unit @uv) text=@t sin=state-85]
+  =|  state-85
+  =*  state  -
+  =.  state  sin
+  ^-  (quip card state-85)
+  =/  nt  (~(get by notes) nid)
+  ?~  nt  `state
+  =/  cur=(list message:noltbook)  (fall (~(get by messages) nid) ~)
+  =/  by-eid=(list message:noltbook)
+    ?~  eid  ~
+    (skim cur |=(m=message:noltbook ?~(meta.m %.n =(eid.u.meta.m u.eid))))
+  =/  found=(list message:noltbook)
+    ?^  by-eid  by-eid
+    (skim cur |=(m=message:noltbook =(id.m mid)))
+  ?~  found  `state
+  ?.  =(our.bowl author.i.found)  `state
+  =/  nmeta=(unit entry-meta:noltbook)
+    ?~  meta.i.found  ~
+    `u.meta.i.found(rev +(rev.u.meta.i.found), updated now.bowl)
+  =/  edited=message:noltbook  i.found(text text, edited &, meta nmeta)
+  =/  new-msgs=(list message:noltbook)
+    %+  turn  cur
+    |=(m=message:noltbook ?.(&(=(id.m id.i.found) =(author.m our.bowl)) m edited))
+  =/  upd=update:noltbook  [%message-edited nid edited]
+  ::  remote scry: the new text gets its own path, the old one is culled (+mesh-spur)
+  =/  repub=(list card)
+    ?~  nmeta  ~
+    =/  old  (~(get by mesh-pub) [nid eid.u.nmeta])
+    %+  weld
+      ?~(old ~ ~[(mesh-cull-card nid eid.u.nmeta u.old)])
+    ~[(mesh-grow-card nid eid.u.nmeta (sham text) edited)]
+  =?  mesh-pub  ?=(^ nmeta)  (~(put by mesh-pub) [nid eid.u.nmeta] (sham text))
+  =/  tell=(list card)
+    ?~  nmeta  ~
+    %+  turn  (mesh-delete-targets u.nt %.n our.bowl pal-incoming pal-outgoing)
+    |=  p=@p
+    (rpoke /mesh-edit/(scot %p p) p `remote:noltbook`[%remote-mesh-edit nid eid.u.nmeta id.edited our.bowl rev.u.nmeta])
+  :_  state(messages (~(put by messages) nid new-msgs))
+  [(gf-paths ~[/notes/[nid]] upd) (gf-notes upd) (weld repub tell)]
+::  mesh-edit-take: a %remote-mesh-edit. UNTRUSTED -- it is relayed -- so it never
+::  carries text or a hash: it only marks our envelope stale (content hash cleared,
+::  revision raised). The next text fetched from the AUTHOR, and only the author, is
+::  then accepted and re-hashes it (%remote-cover-msg-reply). A revision above ours is
+::  required, which also ends the relay loop. Relayed on to our followers, like the
+::  envelope itself was, and shown to the browser as the changed envelope.
+::  ===== Cover / user-gossip text over remote scry =====
+::  Each of our own Cover / gossip text posts is published once in our scry namespace
+::  at /mesh/<note>/<eid>/<content-hash>, case 1. The path names its content, so it
+::  never changes: an edit publishes a new path and culls the old one, a delete culls
+::  it. A reader holding the post's envelope -- the only place the hash travels --
+::  reads it with a %keen (+mesh-scry-cards): no flow is opened, and our ship answers
+::  from its namespace without running Noltbook. +mesh-pub is what is published.
+++  mesh-spur
+  |=  [nid=@ta eid=@uv h=@uv]
+  ^-  path
+  /mesh/[nid]/(scot %uv eid)/(scot %uv h)
+++  mesh-grow-card
+  |=  [nid=@ta eid=@uv h=@uv m=message:noltbook]
+  ^-  card
+  [%pass /mesh-pub %grow (mesh-spur nid eid h) [%noun m]]
+++  mesh-cull-card
+  |=  [nid=@ta eid=@uv h=@uv]
+  ^-  card
+  [%pass /mesh-pub %cull [%ud 1] (mesh-spur nid eid h)]
+::  mesh-scry-cards: read (or, cancel=&, withdraw the read of) one post from its
+::  author's namespace. One wire per note, so a withdrawal matches its read.
+++  mesh-scry-cards
+  |=  [author=@p nid=@ta eid=@uv h=@uv cancel=?]
+  ^-  (list card)
+  =/  sp=spar:ames  [author (weld `path`~[%g %x '1' %noltbook %$ '1'] (mesh-spur nid eid h))]
+  ?:  cancel  ~[[%pass /mesh-keen/[nid] %arvo %a %yawn sp]]
+  ~[[%pass /mesh-keen/[nid] %keen %.n sp]]
+::  mesh-sage: the answer to a +mesh-scry-cards read. It came from the author's own
+::  namespace, so it is handled exactly as the author's poke answer would be (with
+::  src set to the author), after checking it is the post its path names.
+++  mesh-sage
+  |=  [=bowl:gall who=@p pax=path gag=* sin=state-85]
+  ^-  (quip card state-85)
+  ?@  gag  `sin
+  =/  sp=path  (slag 6 pax)
+  ?.  ?=([%mesh @ @ @ ~] sp)  `sin
+  =/  nid=@ta  i.t.sp
+  =/  eid=(unit @uv)  (slaw %uv i.t.t.sp)
+  =/  h=(unit @uv)  (slaw %uv i.t.t.t.sp)
+  ?.  &(?=(^ eid) ?=(^ h))  `sin
+  =/  m=(unit message:noltbook)  ((soft message:noltbook) +.gag)
+  ?~  m  `sin
+  ?.  =(author.u.m who)  `sin
+  ?.  =(note-id.u.m nid)  `sin
+  ?~  meta.u.m  `sin
+  ?.  =(eid.u.meta.u.m u.eid)  `sin
+  ?.  =((sham text.u.m) u.h)  `sin
+  =/  nt  (~(get by notes.sin) nid)
+  ?~  nt  `sin
+  =/  rem=remote:noltbook
+    ?:  =(%gossip type.u.nt)  [%remote-gossip-msg-reply nid our.bowl u.m]
+    [%remote-cover-msg-reply our.bowl u.m]
+  (rem-handle bowl(src who) rem sin)
+::  mesh-pub-sync: on load, publish every own post not yet published under its current
+::  hash, and cull every published path whose post is gone or has changed.
+++  mesh-pub-sync
+  |=  [our=@p st=state-85]
+  ^-  (quip card state-85)
+  =/  want=(map [@ta @uv] [h=@uv m=message:noltbook])
+    %-  ~(gas by *(map [@ta @uv] [h=@uv m=message:noltbook]))
+    %-  zing
+    %+  turn  ~(tap by notes.st)
+    |=  [nid=@ta nt=note:noltbook]
+    ^-  (list [[@ta @uv] [h=@uv m=message:noltbook]])
+    ?.  (is-mesh-note nid nt)  ~
+    %+  murn  (fall (~(get by messages.st) nid) ~)
+    |=  m=message:noltbook
+    ^-  (unit [[@ta @uv] [h=@uv m=message:noltbook]])
+    ?.  =(author.m our)  ~
+    ?~  meta.m  ~
+    `[[nid eid.u.meta.m] [(sham text.m) m]]
+  =/  grow=(list card)
+    %+  murn  ~(tap by want)
+    |=  [k=[@ta @uv] w=[h=@uv m=message:noltbook]]
+    ^-  (unit card)
+    ?:  =(`h.w (~(get by mesh-pub.st) k))  ~
+    `(mesh-grow-card -.k +.k h.w m.w)
+  =/  cull=(list card)
+    %+  murn  ~(tap by mesh-pub.st)
+    |=  [k=[@ta @uv] h=@uv]
+    ^-  (unit card)
+    =/  w  (~(get by want) k)
+    ?:  &(?=(^ w) =(h h.u.w))  ~
+    `(mesh-cull-card -.k +.k h)
+  :-  (weld cull grow)
+  st(mesh-pub (~(run by want) |=(w=[h=@uv m=message:noltbook] h.w)))
+::  ===== Cover / user-gossip notice expiry =====
+::  A notice (the envelope for someone else's post) is kept while its THREAD is live:
+::  something in it -- the root or any reply, ours included -- is newer than
+::  +env-expiry. A note keeps at most +env-cap notices of each kind, the most recently
+::  active threads first. Own posts are never touched. Runs when the note is opened and
+::  on load, never on a timer. An artifact notice stays while it is newer than the
+::  cut-off or a live post replies to it.
+++  env-expiry  ~d60
+++  env-cap     5.000
++$  exp-post  [id=@da eid=(unit @uv) pe=(unit @uv) pi=(unit @da) t=@da]
+++  expire-mesh
+  |=  [nid=@ta now=@da st=state-85]
+  ^-  state-85
+  =/  nt  (~(get by notes.st) nid)
+  ?~  nt  st
+  ?.  (is-mesh-note nid u.nt)  st
+  =/  msgs=(list message:noltbook)  (fall (~(get by messages.st) nid) ~)
+  =/  tenv=(map @da envelope:noltbook)
+    (fall (~(get by gossip-envelopes.st) nid) *(map @da envelope:noltbook))
+  =/  aenv=(map @ta artifact-envelope:noltbook)
+    (fall (~(get by artifact-envelopes.st) nid) *(map @ta artifact-envelope:noltbook))
+  ?:  &(=(~ tenv) =(~ aenv))  st
+  =/  cut=@da  (sub now env-expiry)
+  =/  posts=(list exp-post)
+    %+  weld
+      %+  turn  ~(val by tenv)
+      |=  e=envelope:noltbook
+      ^-  exp-post
+      [msg-id.e ?~(meta.e ~ `eid.u.meta.e) ?~(meta.e ~ reply-to-eid.u.meta.e) reply-to.e timestamp.e]
+    %+  turn  msgs
+    |=  m=message:noltbook
+    ^-  exp-post
+    [id.m ?~(meta.m ~ `eid.u.meta.m) ?~(meta.m ~ reply-to-eid.u.meta.m) reply-to.m timestamp.m]
+  =/  by-eid=(map @uv @da)
+    %-  malt
+    %+  murn  posts
+    |=(p=exp-post ?~(eid.p ~ `[u.eid.p id.p]))
+  =/  by-id=(map @da exp-post)  (malt (turn posts |=(p=exp-post [id.p p])))
+  ::  a post's thread root: follow parents (eid first, then the legacy id), 64 steps at most
+  =/  root
+    |=  i=@da
+    =|  n=@ud
+    |-  ^-  @da
+    ?:  (gte n 64)  i
+    =/  r  (~(get by by-id) i)
+    ?~  r  i
+    =/  par=(unit @da)
+      ?^  pe.u.r  (~(get by by-eid) u.pe.u.r)
+      pi.u.r
+    ?~  par  i
+    ?.  (~(has by by-id) u.par)  i
+    $(i u.par, n +(n))
+  ::  the newest time in each thread
+  =/  newest=(map @da @da)
+    %+  roll  posts
+    |=  [p=exp-post acc=(map @da @da)]
+    =/  rt=@da  (root id.p)
+    ?:  (gte (~(gut by acc) rt *@da) t.p)  acc
+    (~(put by acc) rt t.p)
+  ::  eids a live post replies to (keeps an artifact root alive)
+  =/  live-parents=(set @uv)
+    %-  silt
+    %+  murn  posts
+    |=(p=exp-post ?.(&((gte t.p cut) ?=(^ pe.p)) ~ pe.p))
+  =/  tk=(list [k=@da e=envelope:noltbook r=@da])
+    %+  murn  ~(tap by tenv)
+    |=  [k=@da e=envelope:noltbook]
+    ^-  (unit [k=@da e=envelope:noltbook r=@da])
+    =/  r=@da  (~(gut by newest) (root msg-id.e) timestamp.e)
+    ?:  (lth r cut)  ~
+    `[k e r]
+  =?  tk  (gth (lent tk) env-cap)
+    %+  scag  env-cap
+    %+  sort  tk
+    |=  [a=[k=@da e=envelope:noltbook r=@da] b=[k=@da e=envelope:noltbook r=@da]]
+    ?:(=(r.a r.b) (gth k.a k.b) (gth r.a r.b))
+  =/  ak=(list [k=@ta e=artifact-envelope:noltbook])
+    %+  skim  ~(tap by aenv)
+    |=  [k=@ta e=artifact-envelope:noltbook]
+    ?|  (gte timestamp.e cut)
+        ?&(?=(^ meta.e) (~(has in live-parents) eid.u.meta.e))
+    ==
+  =?  ak  (gth (lent ak) env-cap)
+    %+  scag  env-cap
+    %+  sort  ak
+    |=  [a=[k=@ta e=artifact-envelope:noltbook] b=[k=@ta e=artifact-envelope:noltbook]]
+    (gth timestamp.e.a timestamp.e.b)
+  =/  new-t=(map @da envelope:noltbook)
+    (malt (turn tk |=([k=@da e=envelope:noltbook r=@da] [k e])))
+  =/  new-a=(map @ta artifact-envelope:noltbook)  (malt ak)
+  ?:  &(=(~(wyt by new-t) ~(wyt by tenv)) =(~(wyt by new-a) ~(wyt by aenv)))  st
+  ::  drop the hop rows of the notices that went (a hop row is keyed by its msg-id)
+  =/  gone=(list @da)  (skip ~(tap in ~(key by tenv)) |=(k=@da (~(has by new-t) k)))
+  =/  hops=(map @da @ud)  gossip-hops.st
+  =.  hops
+    |-
+    ?~  gone  hops
+    $(gone t.gone, hops (~(del by hops) i.gone))
+  %=  st
+    gossip-envelopes    (~(put by gossip-envelopes.st) nid new-t)
+    artifact-envelopes  (~(put by artifact-envelopes.st) nid new-a)
+    gossip-hops         hops
+    notes               (~(put by notes.st) nid (recompute-mesh-note u.nt msgs new-t new-a))
+  ==
+++  mesh-edit-take
+  |=  [=bowl:gall [nid=@ta eid=@uv mid=@da author=@p rev=@ud] sin=state-85]
+  =|  state-85
+  =*  state  -
+  =.  state  sin
+  ^-  (quip card state-85)
+  =/  nt  (~(get by notes) nid)
+  ?~  nt  `state
+  ?.  (is-mesh-note nid u.nt)  `state
+  =/  cenv=(map @da envelope:noltbook)
+    (fall (~(get by gossip-envelopes) nid) *(map @da envelope:noltbook))
+  =/  env  (~(get by cenv) mid)
+  ?~  env  `state
+  ?.  =(author.u.env author)  `state
+  ?~  meta.u.env  `state
+  ?.  =(eid.u.meta.u.env eid)  `state
+  ?.  (gth rev rev.u.meta.u.env)  `state
+  =/  ne=envelope:noltbook  u.env(content-hash *@uv, meta `u.meta.u.env(rev rev))
+  =/  upd=update:noltbook  [%gossip-envelope nid ne (fall (~(get by gossip-hops) mid) 1)]
+  =/  relay=(list card)
+    %+  murn  (mesh-delete-targets u.nt %.n our.bowl pal-incoming pal-outgoing)
+    |=  p=@p
+    ?:  |(=(p src.bowl) =(p author))  ~
+    `(rpoke /mesh-edit/(scot %p p) p `remote:noltbook`[%remote-mesh-edit nid eid mid author rev])
+  :_  state(gossip-envelopes (~(put by gossip-envelopes) nid (~(put by cenv) mid ne)))
+  [(gf-paths ~[/notes/[nid]] upd) (gf-notes upd) relay]
 ::  mesh-delete-targets: the peers a deletion must reach, matching the EXACT envelope route
 ::  the entry used, keyed on kind (is-art). Text (cover AND gossip) rode pal-incoming; a
 ::  cover artifact rode pal-outgoing; a gossip artifact rode note.users. Always excludes self.
@@ -4368,6 +4856,75 @@
   |=  [=wire who=@p rem=remote:noltbook]
   ^-  card
   [%pass wire %agent [who %noltbook] %poke %noltbook-remote !>(rem)]
+::  ===== request lanes (see +nb-pool) =====
+++  lane-cap    8
+++  lane-stale  ~m10
+::  lane-pick: the lane for the next message. Retire stale lanes first (only a lane
+::  still carrying something that another lane outlived by +lane-stale), then take the
+::  lowest idle lane, else open a new one under the cap, else the least loaded.
+++  lane-pick
+  |=  [p=nb-pool now=@da]
+  ^-  [@ud nb-pool]
+  =.  lanes.p
+    %-  ~(rep by lanes.p)
+    |=  [[s=@ud l=nb-lane] acc=(map @ud nb-lane)]
+    ?:  ?&  (gth n.l 0)
+            ?=(^ seen.l)
+            (gte now (add u.seen.l lane-stale))
+        ==
+      acc
+    (~(put by acc) s l)
+  =/  idle=(list @ud)
+    %-  sort  :_  lth
+    %+  murn  ~(tap by lanes.p)
+    |=([s=@ud l=nb-lane] ?.(=(0 n.l) ~ `s))
+  ?^  idle  [i.idle p]
+  ?:  (lth ~(wyt by lanes.p) lane-cap)
+    [next.p p(next +(next.p), lanes (~(put by lanes.p) next.p [0 now ~]))]
+  =/  load=(list [s=@ud l=nb-lane])
+    %+  sort  ~(tap by lanes.p)
+    |=  [a=[s=@ud l=nb-lane] b=[s=@ud l=nb-lane]]
+    ?:  =(n.l.a n.l.b)  (lth s.a s.b)
+    (lth n.l.a n.l.b)
+  ?~  load
+    [next.p p(next +(next.p), lanes (~(put by lanes.p) next.p [0 now ~]))]
+  [s.i.load p]
+::  lane-add: lane s now carries one more message
+++  lane-add
+  |=  [p=nb-pool s=@ud now=@da]
+  ^-  nb-pool
+  =/  l=nb-lane  (~(gut by lanes.p) s [0 now ~])
+  =/  nl=nb-lane  ?:(=(0 n.l) [1 now ~] l(n +(n.l)))
+  p(lanes (~(put by lanes.p) s nl))
+::  lane-ack: lane s was acked (or nacked): one fewer in flight, and every OTHER lane
+::  still waiting has now been outlived at `now`
+++  lane-ack
+  |=  [p=nb-pool s=@ud now=@da]
+  ^-  nb-pool
+  =.  lanes.p
+    %-  ~(urn by lanes.p)
+    |=  [k=@ud l=nb-lane]
+    ^-  nb-lane
+    ?:  =(k s)  l
+    ?.  &((gth n.l 0) ?=(~ seen.l))  l
+    l(seen `now)
+  =/  l  (~(get by lanes.p) s)
+  ?~  l  p
+  p(lanes (~(put by lanes.p) s [?:(=(0 n.u.l) 0 (dec n.u.l)) now ~]))
+::  lane-card: the poke for one request or answer on a lane of the [kind ship] pool,
+::  and the pools with that lane now carrying it. One such card per [kind ship] per
+::  event, so picking per card is exact.
+++  lane-card
+  |=  $:  k=[?(%fetch %reply) @p]
+          rem=remote:noltbook
+          ps=(map [?(%fetch %reply) @p] nb-pool)
+          now=@da
+      ==
+  ^-  [card (map [?(%fetch %reply) @p] nb-pool)]
+  =/  pl=nb-pool  (~(gut by ps) k *nb-pool)
+  =^  s=@ud  pl  (lane-pick pl now)
+  :-  (rpoke /lane/[-.k]/(scot %p +.k)/(scot %ud s) +.k rem)
+  (~(put by ps) k (lane-add pl s now))
 ::  a hosted note's own description as the facts that carry each part when it changes.
 ::  The invite carries only name, visibility and writable; the icon, the headline and
 ::  later renames travel only on a change, so a member that joins or re-subscribes
@@ -4496,8 +5053,8 @@
 ::  repair-take: a fact on our /repair watch. Only the host's invite and child notes are
 ::  taken, through +rem-handle exactly as its pokes would be (src.bowl is the host).
 ++  repair-take
-  |=  [=bowl:gall =cage sin=state-83]
-  ^-  (quip card state-83)
+  |=  [=bowl:gall =cage sin=state-85]
+  ^-  (quip card state-85)
   ?.  =(%noltbook-remote p.cage)  `sin
   =/  rem  !<(remote:noltbook q.cage)
   ?.  ?=(?(%remote-invite %remote-child-note) -.rem)  `sin
@@ -4526,7 +5083,7 @@
 ::  note-extra-cards: the optional part of a note's snapshot, on the current watch --
 ::  the pin, the live "active" status, and artifact envelopes (%group and gossip).
 ++  note-extra-cards
-  |=  [nid=@ta now=@da gossipy=? st=state-83]
+  |=  [nid=@ta now=@da gossipy=? st=state-85]
   ^-  (list card)
   =,  st
   =/  nt=(unit note:noltbook)  (~(get by notes) nid)
@@ -4550,7 +5107,7 @@
 ::  the optional facts, then the kick. A ship not allowed to watch the note gets the
 ::  kick alone.
 ++  note-meta-facts
-  |=  [who=@p nid=@ta our=@p now=@da st=state-83]
+  |=  [who=@p nid=@ta our=@p now=@da st=state-85]
   ^-  (list card)
   =/  nt=(unit note:noltbook)  (~(get by notes.st) nid)
   =/  facts=(list card)
@@ -4626,8 +5183,8 @@
 ::  for it goes now (its mark, attachments, pin and mentions too), our watch on the
 ::  other ship ends, and nothing later hands the old history back (+dm-fresh-messages).
 ++  dm-leave
-  |=  [=bowl:gall nid=@ta n=note:noltbook arts=(map @ta artifact:noltbook) st=state-83]
-  ^-  (quip card state-83)
+  |=  [=bowl:gall nid=@ta n=note:noltbook arts=(map @ta artifact:noltbook) st=state-85]
+  ^-  (quip card state-85)
   =/  =wire  /remote-note/[nid]
   =/  unwatch=(list card)
     ?.  (~(has by wex.bowl) [wire creator.n %noltbook])  ~
@@ -5366,11 +5923,11 @@
 ::  Nobody targets the host or themselves, and only the host acts on another admin.
 ::  DM calls have no moderation, but either person may record one.
 ++  call-mod-apply
-  |=  [=bowl:gall actor=@p nid=@ta cid=@ta target=@p op=@tas sin=state-83]
-  =|  state-83
+  |=  [=bowl:gall actor=@p nid=@ta cid=@ta target=@p op=@tas sin=state-85]
+  =|  state-85
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-83)
+  ^-  (quip card state-85)
   =/  nt-u  (~(get by notes) nid)
   ?~  nt-u  `state
   =/  nt=note:noltbook  u.nt-u
@@ -5635,6 +6192,126 @@
   =/  inc=?  (~(has in incoming) target)
   =/  blk=?  (~(has in blocked) target)
   (rpoke /pal-sync/(scot %p target) target `remote:noltbook`[%remote-pal-sync out inc blk])
+::  ===== PEER CHANNEL =====
+::  Profiles and pal relationships used to travel only as pokes, each on one fixed
+::  wire per ship (/prof-out/~ship, /pal-sync/~ship), re-sent to every peer at every
+::  load. Ames never abandons a poke, so one message the other ship never acknowledges
+::  blocks that wire for good and every later send queues behind it: ~disden-talhes
+::  had 50 profile and 175 pal-sync pokes stuck behind one to ~natlut-minryx, resent
+::  every two minutes since 2026-08-31.
+::
+::  Now every ship subscribes, at load, to /peer/<its own @p> on each ship it knows --
+::  the way Tlon's %contacts carries profiles -- and the same two $remote messages
+::  reach it there as facts. A subscription cannot pile up like that: once more than
+::  five facts wait unsent, Ames clogs and Gall kicks the subscriber instead of
+::  queueing forever. A ship that is not subscribed -- an older build, which refuses
+::  the watch, one that has not loaded this build yet, or one that was kicked -- still
+::  gets the pokes, exactly as before, and pokes are still taken from everyone. Facts
+::  go through +rem-handle just as the pokes do, so no handler changed, and nothing
+::  new is kept in state. A kicked subscription is renewed at the next load, not at
+::  once: a fact that crashed us would otherwise loop forever, a new flow each time.
+::
+::  peer-path: the only path a ship may watch for our peer channel -- its own
+++  peer-path  |=(who=@p `path`/peer/(scot %p who))
+::  peer-subbed: the ships subscribed to our peer channel now
+++  peer-subbed
+  |=  =bowl:gall
+  ^-  (set @p)
+  %-  silt
+  %+  murn  ~(val by sup.bowl)
+  |=  [s=ship p=path]
+  ^-  (unit @p)
+  ?.(=(p (peer-path s)) ~ `s)
+::  peer-out-cards: `rem` as a poke on /[tag]/~ship, the wire it always used, to each
+::  of `who` not subscribed to our peer channel; and, when `facts`, as one fact to
+::  every subscriber, each of which asked for exactly this. Without `facts` the
+::  subscribers get nothing: their subscription already gave them what this repeats.
+++  peer-out-cards
+  |=  [=bowl:gall tag=@ta rem=remote:noltbook who=(list @p) facts=?]
+  ^-  (list card)
+  =/  subbed=(set @p)  (peer-subbed bowl)
+  =/  pokes=(list card)
+    %+  turn  (skip who |=(p=@p |(=(p our.bowl) (~(has in subbed) p))))
+    |=(p=@p (rpoke /[tag]/(scot %p p) p rem))
+  ?:  |(!facts =(~ subbed))  pokes
+  [[%give %fact (turn ~(tap in subbed) peer-path) %noltbook-remote !>(rem)] pokes]
+::  prof-out-cards: our profile, changed or re-stated at load, to every subscriber and
+::  to each of `who` (our peers) by poke
+++  prof-out-cards
+  |=  [=bowl:gall prof=profile:noltbook who=(list @p)]
+  ^-  (list card)
+  (peer-out-cards bowl %prof-out [%remote-profile our.bowl prof] who &)
+::  prof-ensure-cards: our profile to each of `who` that may not have it yet. A ship
+::  subscribed to our peer channel was given it on subscribing and is given every
+::  change, so it is skipped -- many notes from one host re-subscribing at once would
+::  otherwise stack up copies on its one flow until Ames clogs.
+++  prof-ensure-cards
+  |=  [=bowl:gall prof=profile:noltbook who=(list @p)]
+  ^-  (list card)
+  (peer-out-cards bowl %prof-out [%remote-profile our.bowl prof] who |)
+::  pal-view: our authoritative view of the relationship with `target` -- what
+::  +pal-sync-card pokes
+++  pal-view
+  |=  [target=@p outgoing=(set @p) incoming=(set @p) blocked=(set @p)]
+  ^-  remote:noltbook
+  :^  %remote-pal-sync
+    (~(has in outgoing) target)
+    (~(has in incoming) target)
+  (~(has in blocked) target)
+::  pal-sync-cards: that view to each of `who`, each its own -- a fact on its peer
+::  channel when it is subscribed, else the +pal-sync-card poke
+++  pal-sync-cards
+  |=  [=bowl:gall who=(list @p) outgoing=(set @p) incoming=(set @p) blocked=(set @p)]
+  ^-  (list card)
+  =/  subbed=(set @p)  (peer-subbed bowl)
+  %+  murn  who
+  |=  p=@p
+  ^-  (unit card)
+  ?:  =(p our.bowl)  ~
+  ?.  (~(has in subbed) p)  `(pal-sync-card p outgoing incoming blocked)
+  `[%give %fact ~[(peer-path p)] %noltbook-remote !>((pal-view p outgoing incoming blocked))]
+::  peer-hello: what a new subscriber to our peer channel is given -- our profile, and
+::  our view of the pal relationship if there is one (the ships the load-time
+::  pal-sync backstop reaches). At most two facts, under the clog limit.
+++  peer-hello
+  |=  $:  who=@p  our=@p  profiles=(map @p profile:noltbook)
+          outgoing=(set @p)  incoming=(set @p)  blocked=(set @p)  declined=(set @p)
+      ==
+  ^-  (list card)
+  =/  prof=profile:noltbook  (fall (~(get by profiles) our) *profile:noltbook)
+  =/  pro=card
+    [%give %fact ~ %noltbook-remote !>(`remote:noltbook`[%remote-profile our prof])]
+  ?.  ?|  (~(has in outgoing) who)
+          (~(has in incoming) who)
+          (~(has in blocked) who)
+          (~(has in declined) who)
+      ==
+    ~[pro]
+  :~  pro
+      [%give %fact ~ %noltbook-remote !>((pal-view who outgoing incoming blocked))]
+  ==
+::  peer-watch-cards: at load, subscribe to the peer channel of each of `who` we hold
+::  no subscription to (as %contacts does in +inflate-io). A ship on an older build
+::  refuses; that ends quietly, and the next load asks again.
+++  peer-watch-cards
+  |=  [=bowl:gall who=(set @p)]
+  ^-  (list card)
+  %+  murn  ~(tap in who)
+  |=  p=@p
+  ^-  (unit card)
+  ?:  =(p our.bowl)  ~
+  ?:  (~(has by wex.bowl) [(peer-path p) p %noltbook])  ~
+  `[%pass (peer-path p) %agent [p %noltbook] %watch (peer-path our.bowl)]
+::  peer-take: a fact on our subscription to a ship's peer channel -- its profile, or
+::  its view of our pal relationship -- taken by +rem-handle exactly as its poke would
+::  be (src.bowl is that ship). Anything else is ignored.
+++  peer-take
+  |=  [=bowl:gall =cage sin=state-85]
+  ^-  (quip card state-85)
+  ?.  =(%noltbook-remote p.cage)  `sin
+  =/  rem  !<(remote:noltbook q.cage)
+  ?.  ?=(?(%remote-profile %remote-pal-sync) -.rem)  `sin
+  (rem-handle bowl rem sin)
 ::  ames-contact-since: did we RECEIVE anything from `who` at or after `since`?
 ::
 ::    App-independent reachability, read from Ames' own per-peer QoS. No second probe:
@@ -5683,11 +6360,11 @@
   ::  Option-1: the whole %noltbook-remote dispatch moved OUT of the on-poke battery.
   ::  =| / =* / =. re-expose state-67 faces exactly like the door, so handler bodies are
   ::  unchanged except this->state. on-poke delegates: =^ cards state (rem-handle bowl rem state).
-  |=  [=bowl:gall rem=remote:noltbook sin=state-83]
-  =|  state-83
+  |=  [=bowl:gall rem=remote:noltbook sin=state-85]
+  =|  state-85
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-83)
+  ^-  (quip card state-85)
     ?-  -.rem
     ::
     ::  ===== document notes =====
@@ -6560,15 +7237,20 @@
         ::  silent and leaving the requester to time out and ask again forever. One
         ::  generic answer by design: it never says WHY, so it never confirms a
         ::  deletion. The requester only believes it from the message's author.
-        :_  state
-        ~[(rpoke /msg-reply/(scot %p requester.rem)/(scot %da msg-id.rem) requester.rem `remote:noltbook`[%remote-msg-unavailable %cover requester.rem msg-id.rem eid.rem])]
-      :_  state
-      :~  (rpoke /msg-reply/(scot %p requester.rem)/(scot %da msg-id.rem) requester.rem `remote:noltbook`[%remote-cover-msg-reply requester.rem i.found])
-      ==
+        ::  answers ride a lane back to the requester (+lane-card), not a wire per post
+        =^  rc  fetch-lanes
+          (lane-card [%reply requester.rem] `remote:noltbook`[%remote-msg-unavailable %cover requester.rem msg-id.rem eid.rem] fetch-lanes now.bowl)
+        [~[rc] state]
+      =^  rc  fetch-lanes
+        (lane-card [%reply requester.rem] `remote:noltbook`[%remote-cover-msg-reply requester.rem i.found] fetch-lanes now.bowl)
+      [~[rc] state]
     ::
         %remote-cover-msg-reply
-      ::  author replied with full message content — ephemeral forward only
+      ::  author replied with full message content — ephemeral forward only. Believed
+      ::  only from the author itself: after an edit (+mesh-edit-take) this answer is
+      ::  what re-hashes the envelope.
       ?.  =(requester.rem our.bowl)  `state
+      ?.  =(src.bowl author.msg.rem)  `state
       =/  msg  msg.rem
       =/  cenv=(map @da envelope:noltbook)
         (fall (~(get by gossip-envelopes) %cover) *(map @da envelope:noltbook))
@@ -6596,6 +7278,9 @@
       ?.  |(=(content-hash.u.env *@uv) =(content-hash.u.env (sham text.msg)))
         ~&  [%cover-msg-hash-mismatch id=id.msg expected=content-hash.u.env got=(sham text.msg)]
         `state
+      ::  an answer older than the revision our envelope already knows (it crossed an
+      ::  edit notice in flight) must not re-hash the envelope to the old text
+      ?:  ?&(?=(^ meta.u.env) ?=(^ meta.msg) (lth rev.u.meta.msg rev.u.meta.u.env))  `state
       =/  new-envs=(map @ta (map @da envelope:noltbook))
         ?:  =(content-hash.u.env *@uv)
           (~(put by gossip-envelopes) %cover (cap-envs (~(put by cenv) id.msg u.env(content-hash (sham text.msg)))))
@@ -6704,15 +7389,18 @@
         ::  silent and leaving the requester to time out and ask again forever. One
         ::  generic answer by design: it never says WHY, so it never confirms a
         ::  deletion. The requester only believes it from the message's author.
-        :_  state
-        ~[(rpoke /msg-reply/(scot %p requester.rem)/(scot %da msg-id.rem) requester.rem `remote:noltbook`[%remote-msg-unavailable nid requester.rem msg-id.rem eid.rem])]
-      :_  state
-      :~  (rpoke /msg-reply/(scot %p requester.rem)/(scot %da msg-id.rem) requester.rem `remote:noltbook`[%remote-gossip-msg-reply nid requester.rem i.found])
-      ==
+        =^  rc  fetch-lanes
+          (lane-card [%reply requester.rem] `remote:noltbook`[%remote-msg-unavailable nid requester.rem msg-id.rem eid.rem] fetch-lanes now.bowl)
+        [~[rc] state]
+      =^  rc  fetch-lanes
+        (lane-card [%reply requester.rem] `remote:noltbook`[%remote-gossip-msg-reply nid requester.rem i.found] fetch-lanes now.bowl)
+      [~[rc] state]
     ::
         %remote-gossip-msg-reply
-      ::  author replied with gossip message content — ephemeral forward only
+      ::  author replied with gossip message content — ephemeral forward only. Believed
+      ::  only from the author itself (see %remote-cover-msg-reply).
       ?.  =(requester.rem our.bowl)  `state
+      ?.  =(src.bowl author.msg.rem)  `state
       =/  nid=@ta  note-id.rem
       =/  msg  msg.rem
       =/  nenv=(map @da envelope:noltbook)
@@ -6741,6 +7429,9 @@
       ?.  |(=(content-hash.u.env *@uv) =(content-hash.u.env (sham text.msg)))
         ~&  [%gossip-msg-hash-mismatch id=id.msg note=nid]
         `state
+      ::  an answer older than the revision our envelope already knows (it crossed an
+      ::  edit notice in flight) must not re-hash the envelope to the old text
+      ?:  ?&(?=(^ meta.u.env) ?=(^ meta.msg) (lth rev.u.meta.msg rev.u.meta.u.env))  `state
       =/  new-envs=(map @ta (map @da envelope:noltbook))
         ?:  =(content-hash.u.env *@uv)
           (~(put by gossip-envelopes) nid (cap-envs (~(put by nenv) id.msg u.env(content-hash (sham text.msg)))))
@@ -7331,10 +8022,10 @@
         ?:  (~(has in pal-outgoing) src.bowl)  %mutual
         %requested
       =/  upd=update:noltbook  [%pal-update src.bowl status]
-      ::  send our profile back so they have our display name + avatar
+      ::  send our profile back so they have our display name + avatar -- unless they
+      ::  subscribe to our peer channel, which already gave it to them (+prof-ensure-cards)
       =/  prof  (fall (~(get by profiles) our.bowl) *profile:noltbook)
-      =/  prof-card=card
-        (rpoke /prof-out/(scot %p src.bowl) src.bowl `remote:noltbook`[%remote-profile our.bowl prof])
+      =/  prof-cards=(list card)  (prof-ensure-cards bowl prof ~[src.bowl])
       ::  if we already have them in outgoing and this is a fresh hey
       ::  (not already in incoming), echo hey back so they see mutual
       =/  hey-back=(list card)
@@ -7346,7 +8037,7 @@
         ?:  (~(has in pal-incoming) src.bowl)  ~
         (gossip-active-hello src.bowl our.bowl gossip-active now.bowl)
       :_  state(pal-incoming new-incoming, peers new-peers)
-      :(weld [prof-card (gf-notes upd) ~] hey-back ga-cards)
+      :(weld prof-cards [(gf-notes upd) ~] hey-back ga-cards)
     ::
         %remote-bye
       ::  a ship no longer wants to be pals
@@ -7414,7 +8105,7 @@
       ::  cannot ping-pong: pal-outgoing is owner-authoritative and never mutated here.
       =/  reply-cards=(list card)
         ?:  =(incoming.rem we-follow)  ~
-        ~[(pal-sync-card peer pal-outgoing new-incoming pal-blocked)]
+        (pal-sync-cards bowl ~[peer] pal-outgoing new-incoming pal-blocked)
       ::  a ship that has only now become a follower hears our live gossip-note statuses
       =/  ga-cards=(list card)
         ?.  (~(has in new-incoming) peer)  ~
@@ -9434,6 +10125,9 @@
       :_  state(mesh-tombs new-tombs, mesh-tomb-meta new-meta, messages (~(put by messages) nid kept-msgs), gossip-envelopes (~(put by gossip-envelopes) nid new-cenv), notes new-notes, note-pins new-pins)
       :(weld fe-cards pin-clear-cards relay)
     ::
+        %remote-mesh-edit
+      (mesh-edit-take bowl +.rem state)
+    ::
         %remote-mesh-delete-hint
       ::  {eid, author} only — fully untrusted, can NEVER determine a mutation. Suppress the
       ::  verify ONLY when we already hold the hinted author's OWN canonical record for this
@@ -9946,8 +10640,8 @@
 ::  artifact, already-tombstoned, or unauthorized sender — is a harmless no-op ([~ st]), so
 ::  duplicate and replayed requests neither mutate state nor emit a marker.
 ++  delete-note-artifact
-  |=  [=bowl:gall sender=@p nid=@ta aid=@ta st=state-83]
-  ^-  [(list card:agent:gall) state-83]
+  |=  [=bowl:gall sender=@p nid=@ta aid=@ta st=state-85]
+  ^-  [(list card:agent:gall) state-85]
   =/  nt  (~(get by notes.st) nid)
   ?~  nt  [~ st]
   ::  we must host this note; shared %group/%notebook only
@@ -10006,7 +10700,7 @@
   =/  del-upd=update:noltbook  [%artifact-deleted aid]
   =/  msg-upd=update:noltbook  [%new-message sys-msg ~ ~ ~]
   =/  pax=path  ~[%notes nid]
-  =/  st2=state-83
+  =/  st2=state-85
     %=  st
       artifacts             (~(del by artifacts.st) aid)
       note-pins             new-pins
@@ -10140,7 +10834,7 @@
   ~[(gf-paths paths `update:noltbook`[%app-notifications-updated ~(val by live)])]
 --
 %-  agent:dbug
-=|  state-83
+=|  state-85
 =*  state  -
 ^-  agent:gall
 |_  =bowl:gall
@@ -10164,16 +10858,20 @@
           ?=([%77 *] q.old)  ?=([%78 *] q.old)
           ?=([%79 *] q.old)  ?=([%80 *] q.old)
           ?=([%81 *] q.old)  ?=([%82 *] q.old)
-          ?=([%83 *] q.old)
+          ?=([%83 *] q.old)  ?=([%84 *] q.old)  ?=([%85 *] q.old)
       ==
-  =/  base=state-83
+  =/  base=state-85
+    ?:  ?=([%85 *] q.old)  !<(state-85 old)
+    %-  upgrade-84-to-85
+    ?:  ?=([%84 *] q.old)  !<(state-84 old)
+    %-  upgrade-83-to-84
     ?:  ?=([%83 *] q.old)  !<(state-83 old)
     %-  upgrade-82-to-83
     ?:  ?=([%82 *] q.old)  !<(state-82 old)
     %-  upgrade-81-to-82
     ?:  ?=([%81 *] q.old)  !<(state-81 old)
     ::  The ladder is walked at its TERMINUS, never by wrapping every arm:
-    ::  %75 -> %76 -> ... -> %81 -> %82 -> %83. Each older mold stays
+    ::  %75 -> %76 -> ... -> %81 -> %82 -> %83 -> %84 -> %85. Each older mold stays
     ::  FROZEN, so a noun saved by any of those builds still decodes on its own mold.
     =/  s80=state-80
       ?:  ?=([%80 *] q.old)  !<(state-80 old)
@@ -10185,7 +10883,7 @@
         (upgrade-78-to-79 (upgrade-77-to-78 (upgrade-76-to-77 (upgrade-75-to-76 !<(state-75 old)))))
       (upgrade-79-to-80 s79)
     (upgrade-80-to-81 s80)
-  =/  based=state-83
+  =/  based=state-85
     %=  base
       note-members       (ensure-note-members note-members.base notes.base)
       app-notifications  (app-notifications-live app-notifications.base now.bowl)
@@ -10229,11 +10927,19 @@
     ^-  [@ta call-snapshot:noltbook]
     ?.  (~(has in ended) nid)  [nid sn]
     [nid [nid +(gen.sn) ~]]
-  =/  based=state-83
+  =/  based=state-85
     based(calls reloaded, call-leases *(map @ta (map @p @da)))
   ::  idempotent normalization of remote-owned ordinary-DM %file/%app artifacts into
   ::  content-free references (no content read/write; nothing serveable by a noncreator).
-  =/  loaded=state-83  (migrate-dm-artifacts our.bowl based)
+  =/  loaded=state-85  (migrate-dm-artifacts our.bowl based)
+  ::  Cover / user gossip notice expiry, once per load (+expire-mesh skips other notes)
+  =.  loaded
+    =/  ids=(list @ta)  ~(tap in ~(key by notes.loaded))
+    |-
+    ?~  ids  loaded
+    $(ids t.ids, loaded (expire-mesh i.ids now.bowl loaded))
+  ::  remote scry: publish own Cover / gossip posts not yet published, cull stale paths
+  =^  mesh-pub-cards  loaded  (mesh-pub-sync our.bowl loaded)
   ::  DMs HAVE NO HOST: drop every host mark on a DM, and any left on a note we no longer
   ::  hold (+stale-host-marks). A DM locked by one is writable again after this load.
   =/  unlock-ids=(list @ta)  (stale-host-marks host-status.loaded notes.loaded)
@@ -10283,11 +10989,8 @@
   =/  call-cards=(list card)
     :(weld host-end-cards ~[(gf-notes `update:noltbook`[%call-list ~(val by calls.loaded)])] (call-sync-cards notes.loaded our.bowl))
   =/  prof  (fall (~(get by profiles.loaded) our.bowl) *profile:noltbook)
-  =/  prof-cards=(list card)
-    %+  turn  ~(tap in peers.loaded)
-    |=  p=@p
-    ^-  card
-    (rpoke /prof-out/(scot %p p) p `remote:noltbook`[%remote-profile our.bowl prof])
+  ::  a fact to each peer subscribed to our peer channel, a poke to the rest
+  =/  prof-cards=(list card)  (prof-out-cards bowl prof ~(tap in peers.loaded))
   ::  Phase 3: no protocol advertisement — both ships run the same build. DM reference
   ::  delivery is unconditional; peer-proto is left dormant (no state revision).
   ::  PAL RECONCILIATION. Push our authoritative view of every relationship to each ship
@@ -10305,8 +11008,16 @@
     ::  A declined ship remains incoming, and stays in this backstop until we
     ::  observe that its outgoing request was withdrawn.
     =/  s=(set @p)  (~(uni in s) pal-declined.loaded)
-    %+  turn  ~(tap in (~(del in s) our.bowl))
-    |=(p=@p (pal-sync-card p pal-outgoing.loaded pal-incoming.loaded pal-blocked.loaded))
+    ::  a fact to each subscribed to our peer channel, a poke to the rest
+    %-  pal-sync-cards
+    [bowl ~(tap in (~(del in s) our.bowl)) pal-outgoing.loaded pal-incoming.loaded pal-blocked.loaded]
+  ::  PEER CHANNEL: subscribe to every ship we know that we are not subscribed to yet
+  ::  (+peer-watch-cards): every peer, and every ship the pal backstop above reaches.
+  =/  peer-watch=(list card)
+    =/  s=(set @p)  (~(uni in peers.loaded) pal-outgoing.loaded)
+    =/  s=(set @p)  (~(uni in s) pal-incoming.loaded)
+    =/  s=(set @p)  (~(uni in s) pal-blocked.loaded)
+    (peer-watch-cards bowl (~(uni in s) pal-declined.loaded))
   ::  HOSTED NOTE DESCRIPTION BACKSTOP. A member that subscribed before on-watch sent
   ::  the note's description never got an icon or headline set before it joined, and
   ::  will not subscribe again on its own. Once per load, re-state the description of
@@ -10336,7 +11047,7 @@
     ?.  =(p /notes/cover)  ~
     ?:  =(s our.bowl)  ~
     `[%give %kick ~[/notes/cover] `s]
-  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards unlock-cards resub-cards (build-host-status-cards rewatched ~) (ensure-data-desk bowl)) this(state loaded)]
+  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards unlock-cards resub-cards (build-host-status-cards rewatched ~) (ensure-data-desk bowl) peer-watch mesh-pub-cards) this(state loaded)]
 ++  on-watch
   |=  =path
   ^-  (quip card _this)
@@ -10346,6 +11057,20 @@
     ::  No backlog/initial state: results are only emitted live going forward.
     ?>  =(src.bowl our.bowl)
     `this
+  ::
+      [%peer @ ~]
+    ::  PEER CHANNEL: a ship subscribes on its own path (+peer-path) and is given our
+    ::  profile and our view of any pal relationship with it (+peer-hello); every later
+    ::  change of either comes the same way (+prof-out-cards, +pal-sync-cards).
+    ::  A ship we block is turned away -- kicked at once, which is quieter than a crash
+    ::  -- as its %remote-profile-request is dropped; it keeps getting the pokes it got
+    ::  before.
+    =/  who=@p  (slav %p i.t.path)
+    ?>  =(who src.bowl)
+    ?<  =(who our.bowl)
+    ?:  (~(has in pal-blocked) who)  [~[[%give %kick ~ ~]] this]
+    :_  this
+    (peer-hello who our.bowl profiles pal-outgoing pal-incoming pal-blocked pal-declined)
   ::
       [%repair @ ~]
     ::  MEMBERSHIP REPAIR, pulled: a member that lost its copy of one of our notes asks
@@ -10644,6 +11369,8 @@
             ::  display it.
             =(nid %ars-rumors)
         ==
+    ::  Cover / user gossip: drop expired notices whenever the note is opened (+expire-mesh)
+    =.  state  (expire-mesh nid now.bowl state)
     =/  msgs=(list message:noltbook)  (fall (~(get by messages) nid) ~)
     =/  arts=(list artifact:noltbook)
       %+  skim  ~(val by artifacts)
@@ -13162,7 +13889,7 @@
               !(is-host-deleted id.act host-status)
           ==
         [act-cards base]
-      =/  deadline=@da  (add now.bowl ~s8)
+      =/  deadline=@da  (add now.bowl ~s12)
       =/  deadline-cord=@ta  (scot %da deadline)
       =/  watch-card=card
         [%pass /host-probe/[id.act]/[deadline-cord] %agent [creator.u.n %noltbook] %watch /notes/[id.act]]
@@ -13763,7 +14490,7 @@
       ?.  r-arm
         :_  this
         ~[r-fwd]
-      =/  r-deadline=@da  (add now.bowl ~s8)
+      =/  r-deadline=@da  (add now.bowl ~s12)
       =/  r-dl-cord=@ta  (scot %da r-deadline)
       =/  r-wait=card
         [%pass /host-check/[note-id.act]/[r-dl-cord] %arvo %b %wait r-deadline]
@@ -13889,8 +14616,11 @@
         ::  Phase 11C: attribute our own cover message locally; the envelope above
         ::  carries via to peers/members for their own via-by-eid.
         =.  via-by-eid  (api-via-put via-by-eid via.act msg)
+        ::  publish the text for remote scry (+mesh-spur)
+        =/  pub=(list card)  ?~(em ~ ~[(mesh-grow-card %cover eid.u.em (sham text.act) msg)])
+        =?  mesh-pub  ?=(^ em)  (~(put by mesh-pub) [%cover eid.u.em] (sham text.act))
         :_  this(notes (~(put by notes) %cover upd-note), messages (~(put by messages) %cover (cap-msgs (snoc cur msg) %.y)), gossip-hops (~(put by gossip-hops) id.msg 0), seq-counters (~(put by seq-counters) %cover nxt-seq))
-        :(weld pend-cards ~[(gf-notes upd)] ~[(gf-paths ~[/notes/cover] env-upd)] gossip)
+        :(weld pend-cards ~[(gf-notes upd)] ~[(gf-paths ~[/notes/cover] env-upd)] gossip pub)
       ::  user-created gossip notes: same envelope model as cover
       ?:  =(%gossip type.u.exists)
         =/  nid=@ta  note-id.act
@@ -13912,6 +14642,9 @@
         =/  cenv=(map @da envelope:noltbook)
           (fall (~(get by gossip-envelopes) nid) *(map @da envelope:noltbook))
         =.  via-by-eid  (api-via-put via-by-eid via.act msg)
+        ::  publish the text for remote scry (+mesh-spur)
+        =/  pub=(list card)  ?~(em ~ ~[(mesh-grow-card nid eid.u.em (sham text.act) msg)])
+        =?  mesh-pub  ?=(^ em)  (~(put by mesh-pub) [nid eid.u.em] (sham text.act))
         :_  %=  this
               notes  (~(put by notes) nid upd-note)
               messages  (~(put by messages) nid (cap-msgs (snoc cur msg) %.y))
@@ -13923,7 +14656,7 @@
             ==
         =/  head-cards=(list card:agent:gall)
           ~[(gf-notes upd) (activity-fact nid now.bowl) (unread-activity-fact nid now.bowl) (note-read-fact nid now.bowl)]
-        :(weld pend-cards head-cards ~[(gf-paths ~[/notes/[nid]] env-upd)] gossip)
+        :(weld pend-cards head-cards ~[(gf-paths ~[/notes/[nid]] env-upd)] gossip pub)
       ::  RUMORS: anonymous gossip — intentionally uses content-hash identity,
       ::  NOT entry-meta. Author is stripped (set to ~hosted), so eid/seq
       ::  (which are per-author) would be meaningless. Dedup uses (sham text)
@@ -13988,7 +14721,7 @@
         ::  never a durable message. pend-cards (above) simply tells our own browser
         ::  the exact identity we just generated, so the row it already drew can
         ::  reconcile against the host's authoritative %new-message.
-        ::  for remote %group sends, arm the 8s host reachability timer so
+        ::  for remote %group sends, arm the 12s host reachability timer so
         ::  we surface %host-unreachable even when Ames swallows the ack.
         =/  arm-timer=?
           ?&  =(%group type.u.exists)
@@ -13997,7 +14730,7 @@
         ?.  arm-timer
           :_  this
           (weld pend-cards ^-((list card) ~[fwd-card]))
-        =/  deadline=@da  (add now.bowl ~s8)
+        =/  deadline=@da  (add now.bowl ~s12)
         =/  deadline-cord=@ta  (scot %da deadline)
         =/  wait-card=card
           [%pass /host-check/[note-id.act]/[deadline-cord] %arvo %b %wait deadline]
@@ -14044,6 +14777,12 @@
       ::  No supported path can put a message inside a %document (see
       ::  note-allows-messages), so there is nothing legitimate to edit there.
       ?.  (note-allows-messages u.exists)  `this
+      ::  Cover / user gossip: the author's own post is edited where it is stored -- here
+      ::  -- and never forwarded to a note creator, who does not hold it. +mesh-edit-own
+      ::  tells our followers, whose envelopes go stale and fetch the new text from us.
+      ?:  (is-mesh-note note-id.act u.exists)
+        =^  mc  state  (mesh-edit-own bowl note-id.act msg-id.act eid.act text.act state)
+        [mc this]
       ::  DM: peer-authoritative — edit locally and replicate
       ?:  =(%dm type.u.exists)
         =/  cur=(list message:noltbook)  (fall (~(get by messages) note-id.act) ~)
@@ -14192,8 +14931,15 @@
             (fall (~(get by artifact-envelopes) note-id.act) *(map @ta artifact-envelope:noltbook))
           ==
         =/  fe-cards=(list card)  ~[(gf-paths ~[pax] del-upd) (gf-notes del-upd)]
+        ::  withdraw its remote-scry publication (+mesh-spur)
+        =/  unpub=(list card)
+          ?~  del-eid  ~
+          =/  ph  (~(get by mesh-pub) [note-id.act u.del-eid])
+          ?~  ph  ~
+          ~[(mesh-cull-card note-id.act u.del-eid u.ph)]
+        =?  mesh-pub  ?=(^ del-eid)  (~(del by mesh-pub) [note-id.act u.del-eid])
         :_  this(notes (~(put by notes) note-id.act upd-note2), messages (~(put by messages) note-id.act kept), gossip-envelopes (~(put by gossip-envelopes) note-id.act new-cenv), note-pins new-pins, mesh-tombs new-tombs, mesh-tomb-meta new-meta)
-        :(weld fe-cards pin-clear-cards mesh-cards)
+        :(weld fe-cards pin-clear-cards mesh-cards unpub)
       ::  DM: peer-authoritative — delete locally and replicate
       ?:  =(%dm type.u.exists)
         =/  cur=(list message:noltbook)  (fall (~(get by messages) note-id.act) ~)
@@ -15040,12 +15786,8 @@
       =/  prof=profile:noltbook
         [display-name.act avatar.act wallet-address.act azimuth-address.act]
       =/  upd=update:noltbook  [%profile-updated our.bowl prof]
-      ::  broadcast to peers
-      =/  peer-cards=(list card)
-        %+  turn  ~(tap in peers)
-        |=  p=@p
-        ^-  card
-        (rpoke /prof-out/(scot %p p) p `remote:noltbook`[%remote-profile our.bowl prof])
+      ::  broadcast to peers (+prof-out-cards)
+      =/  peer-cards=(list card)  (prof-out-cards bowl prof ~(tap in peers))
       :_  this(profiles (~(put by profiles) our.bowl prof))
       [(gf-notes upd) peer-cards]
     ::
@@ -15055,12 +15797,8 @@
         ?~  old  [~ ~ `address.act ~]
         u.old(wallet-address `address.act)
       =/  upd=update:noltbook  [%profile-updated our.bowl prof]
-      ::  broadcast to peers so they can resolve our @p to PKH
-      =/  peer-cards=(list card)
-        %+  turn  ~(tap in peers)
-        |=  p=@p
-        ^-  card
-        (rpoke /prof-out/(scot %p p) p `remote:noltbook`[%remote-profile our.bowl prof])
+      ::  broadcast to peers so they can resolve our @p to PKH (+prof-out-cards)
+      =/  peer-cards=(list card)  (prof-out-cards bowl prof ~(tap in peers))
       :_  this(profiles (~(put by profiles) our.bowl prof))
       [(gf-notes upd) peer-cards]
     ::
@@ -15171,8 +15909,7 @@
       =/  hey-card=card
         (rpoke /pal-hey/(scot %p ship.act) ship.act `remote:noltbook`[%remote-hey ~])
       =/  prof  (fall (~(get by profiles) our.bowl) *profile:noltbook)
-      =/  prof-card=card
-        (rpoke /prof-out/(scot %p ship.act) ship.act `remote:noltbook`[%remote-profile our.bowl prof])
+      =/  prof-cards=(list card)  (prof-ensure-cards bowl prof ~[ship.act])
       =/  status=pal-status:noltbook
         ?:  (~(has in pal-incoming) ship.act)  %mutual
         %requesting
@@ -15182,14 +15919,13 @@
         ?.  (~(has in pal-declined) ship.act)  ~
         ~[(gf-notes `update:noltbook`[%pal-declined-updated ship.act %.n])]
       :_  this(pal-outgoing new-outgoing, pal-blocked new-blocked, pal-declined new-declined, peers new-peers, contacts new-contacts)
-      %+  weld
-        :~  hey-card
-            prof-card
-            (pal-sync-card ship.act new-outgoing pal-incoming new-blocked)
-            (gf-notes upd)
-            (gf-notes cupd)
-        ==
-      decline-cards
+      ;:  weld
+        ~[hey-card]
+        prof-cards
+        (pal-sync-cards bowl ~[ship.act] new-outgoing pal-incoming new-blocked)
+        ~[(gf-notes upd) (gf-notes cupd)]
+        decline-cards
+      ==
     ::
         %remove-pal
       ?:  =(ship.act our.bowl)  `this
@@ -15220,11 +15956,11 @@
       =^  ga-cards  gossip-active
         (gossip-active-drop-ship ship.act our.bowl now.bowl gossip-active note-members notes)
       :_  this(pal-outgoing new-outgoing, contacts new-contacts)
-      :*  bye-card
-          (pal-sync-card ship.act new-outgoing pal-incoming pal-blocked)
-          (gf-notes upd)
-          (gf-notes cupd)
-          ga-cards
+      ;:  weld
+        ~[bye-card]
+        (pal-sync-cards bowl ~[ship.act] new-outgoing pal-incoming pal-blocked)
+        ~[(gf-notes upd) (gf-notes cupd)]
+        ga-cards
       ==
     ::
         %dismiss-pal-request
@@ -15375,7 +16111,7 @@
       =^  ga-cards  gossip-active
         (gossip-active-drop-ship ship.act our.bowl now.bowl gossip-active note-members notes)
       :_  this(notes new-notes.leave-result, messages new-msgs.leave-result, artifacts new-arts.leave-result, note-admins blk-admins, note-muted blk-muted, note-members blk-members, member-revs blk-revs-final, pal-outgoing new-outgoing, pal-incoming new-incoming, pal-blocked new-blocked, join-requests new-jr)
-      :(weld [(gf-notes upd) (pal-sync-card ship.act new-outgoing new-incoming new-blocked) ~] bye-cards cards.removal-result blk-users-cards blk-role-cards cards.leave-result ga-cards)
+      :(weld [(gf-notes upd) ~] (pal-sync-cards bowl ~[ship.act] new-outgoing new-incoming new-blocked) bye-cards cards.removal-result blk-users-cards blk-role-cards cards.leave-result ga-cards)
     ::
         %unblock-pal
       ?:  =(ship.act our.bowl)  `this
@@ -15395,9 +16131,9 @@
         ?:  still-visible  [%pal-update ship.act status]
         [%pal-removed ship.act]
       :_  this(pal-blocked new-blocked)
-      :~  (gf-notes upd)
+      :*  (gf-notes upd)
           (rpoke /unblock-notify/(scot %p ship.act) ship.act `remote:noltbook`[%remote-unblocked ~])
-          (pal-sync-card ship.act pal-outgoing pal-incoming new-blocked)
+          (pal-sync-cards bowl ~[ship.act] pal-outgoing pal-incoming new-blocked)
       ==
     ::
         %add-contact
@@ -16527,18 +17263,24 @@
         sfu-cards
       ==
     ::
+        %mesh-scry
+      ::  read (or withdraw the read of) one post from its author's namespace
+      ?:  =(author.act our.bowl)  `this
+      [(mesh-scry-cards author.act note-id.act eid.act hash.act cancel.act) this]
+    ::
         %fetch-cover-msg
       ::  fetch full content of a gossip/cover message from its author
       =/  nid=@ta  note-id.act
       =/  note-exists  (~(get by notes) nid)
       ?~  note-exists  `this
-      ::  gossip notes use gossip-specific remote; cover uses legacy path
-      :_  this
-      ?:  =(%gossip type.u.note-exists)
-        :~  (rpoke /fetch-msg/(scot %p author.act)/(scot %da msg-id.act) author.act `remote:noltbook`[%remote-fetch-gossip-msg nid our.bowl msg-id.act eid.act])
-        ==
-      :~  (rpoke /fetch-msg/(scot %p author.act)/(scot %da msg-id.act) author.act `remote:noltbook`[%remote-fetch-cover-msg our.bowl msg-id.act eid.act])
-      ==
+      ::  gossip notes use gossip-specific remote; cover uses legacy path. The ask rides
+      ::  a lane to the author (+lane-card), not a wire of its own.
+      =/  frem=remote:noltbook
+        ?:  =(%gossip type.u.note-exists)
+          [%remote-fetch-gossip-msg nid our.bowl msg-id.act eid.act]
+        [%remote-fetch-cover-msg our.bowl msg-id.act eid.act]
+      =/  lc  (lane-card [%fetch author.act] frem fetch-lanes now.bowl)
+      [~[-.lc] this(fetch-lanes +.lc)]
     ::
         %request-join
       ::  requester asks host to join a note: the request, plus the /repair watch that
@@ -16902,6 +17644,15 @@
   ::  the previous wake and arms its own, so a matching deadline that has passed means
   ::  the app stopped refreshing: drop the row and tell pals it stopped. An overdue wake
   ::  still fires after a restart.
+  ::  the answer to a remote-scry read of a Cover / gossip post (+mesh-scry-cards)
+  ::  Read as a raw noun, [%ames %sage [ship path] gage]: older kernels (and the offline
+  ::  compiler) have no %sage in sign-arvo, so a typed match would not compile there.
+  ?:  ?=([%mesh-keen @ ~] wire)
+    =/  sn=*  sign-arvo
+    ?.  ?=([%ames %sage [@ *] *] sn)  `this
+    =^  mc  state
+      (mesh-sage bowl ;;(@p +>-<.sn) ;;(path +>->.sn) +>+.sn state)
+    [mc this]
   ::  %group presence: one member's lease lapsed on the host. Drop it and republish.
   ?:  ?=([%note-lease @ @ @ @ ~] wire)
     ?.  ?=([%behn %wake *] sign-arvo)  `this
@@ -17334,6 +18085,14 @@
       [%note-wake @ @ ~]
     ::  our %remote-note-wake to a member: an older member refuses it, and that is fine
     `this
+  ::
+      [%peer @ ~]
+    ::  PEER CHANNEL: our subscription to a ship's /peer path (+peer-watch-cards). Its
+    ::  facts go to +peer-take. A refusal (an older build), the ack and a kick end
+    ::  quietly: that ship pokes us instead, and our next load subscribes again.
+    ?.  ?=(%fact -.sign)  `this
+    =^  cards  state  (peer-take bowl cage.sign state)
+    [cards this]
   ::
       [%host-probe @ @ ~]
     ::  ephemeral host-reachability probe. Watch-ack flips host-status
@@ -18047,21 +18806,19 @@
         ::  The host just accepted our subscription -- on joining, accepting an invite or
         ::  re-subscribing -- so give it our profile now; its relay passes it to every
         ::  member. Otherwise the host only heard it at our next load or profile edit.
-        =/  prof-card=card
-          %-  rpoke
-          :+  /prof-out/(scot %p src.bowl)
-            src.bowl
-          `remote:noltbook`[%remote-profile our.bowl (fall (~(get by profiles) our.bowl) *profile:noltbook)]
+        ::  A host subscribed to our peer channel has it already (+prof-ensure-cards).
+        =/  prof-cards=(list card)
+          (prof-ensure-cards bowl (fall (~(get by profiles) our.bowl) *profile:noltbook) ~[src.bowl])
         ::  and ask for the rest of the snapshot, which the host keeps short (+snap-max)
         =/  meta-pull=(list card)  (note-meta-pull-cards bowl nid src.bowl notes)
-        ?.  was-unreach  [[prof-card meta-pull] this]
+        ?.  was-unreach  [(weld prof-cards meta-pull) this]
         =.  host-status  (~(del by host-status) nid)
         =/  hu=update:noltbook  [%note-host-status nid ~]
         :_  this
-        :*  prof-card
-            (gf-notes hu)
-            (gf-paths ~[/notes/[nid]] hu)
-            meta-pull
+        ;:  weld
+          prof-cards
+          ~[(gf-notes hu) (gf-paths ~[/notes/[nid]] hu)]
+          meta-pull
         ==
       ~&  [%remote-note-watch-failed nid u.p.sign]
       ?:  (is-host-deleted nid host-status)  `this
@@ -18571,6 +19328,14 @@
       ~&  [%fetch-msg-failed wire u.p.sign]
       `this
     ==
+  ::
+  ::  a request lane (+lane-card): an ack or a nack frees one slot on that lane
+      [%lane ?(%fetch %reply) @ @ ~]
+    ?.  ?=(%poke-ack -.sign)  `this
+    =/  lk=[?(%fetch %reply) @p]  [i.t.wire (slav %p i.t.t.wire)]
+    =/  lp  (~(get by fetch-lanes) lk)
+    ?~  lp  `this
+    `this(fetch-lanes (~(put by fetch-lanes) lk (lane-ack u.lp (slav %ud i.t.t.t.wire) now.bowl)))
   ::
       [%msg-reply @ @ ~]
     ?+  -.sign  `this
