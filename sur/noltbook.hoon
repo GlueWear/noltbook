@@ -1168,6 +1168,8 @@
       [%sponsor-chain chain=(list @p)]
       [%remote-note-list ship=@p notes=(list note)]
       [%pal-list pals=(list [@p pal-status])]
+      ::  one-sided %pals adds listed as requests without an alert (app +pals-sync)
+      [%pal-quiet-list ships=(list @p)]
       [%pal-update ship=@p status=pal-status]
       [%pal-removed ship=@p]
       ::  Notification suppression is deliberately separate from relationship

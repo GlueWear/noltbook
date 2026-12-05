@@ -306,6 +306,10 @@
       %+  frond  'pal-declined-list'
       a+(turn ships.upd |=(p=@p s+(scot %p p)))
     ::
+        %pal-quiet-list
+      %+  frond  'pal-quiet-list'
+      a+(turn ships.upd |=(p=@p s+(scot %p p)))
+    ::
         %pal-declined-updated
       %+  frond  'pal-declined-updated'
       %-  pairs

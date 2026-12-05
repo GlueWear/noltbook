@@ -11,7 +11,7 @@
    the phone query and flip the layout mid-typing. */
 (function(){try{if(window.matchMedia&&matchMedia('(max-width:599.98px) and (pointer:coarse),(max-height:500px) and (orientation:landscape) and (pointer:coarse)').matches){var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content',m.getAttribute('content')+', interactive-widget=resizes-content')}}catch(e){}})();
 </script>
-<meta name="nb-build" content="lucu1ncgn6">
+<meta name="nb-build" content="dvgmplik4t">
 <title>NOLTBOOK</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20355.9%20355.9%22%20width=%22355.9%22%20height=%22355.9%22%3E%3Cg%20fill=%22%23ffffff%22%20transform=%22translate(-10.9901536%2036.4439936)%20scale(1.06235712)%22%3E%3Cpolygon%20points=%2266%20159.5%2066%2021.2%20204.3%2021.2%20204.3%2080.8%20204.3%20112.5%20204.3%20159.5%20160.7%20159.5%20160.7%20180.7%20225.5%20180.7%20225.5%20112.5%20225.5%2080.8%20225.5%200%2044.8%200%2044.8%20180.7%20121%20180.7%20121%20159.5%2066%20159.5%22/%3E%3Cpolygon%20points=%22234.7%2085.7%20234.7%20106.9%20289.8%20106.9%20289.8%20245.3%20151.4%20245.3%20151.4%20186.8%20151.4%20180.7%20151.4%20159.5%20151.4%20155.1%20151.4%20106.9%20195%20106.9%20195%2085.7%20130.2%2085.7%20130.2%20151.8%20130.2%20159.5%20130.2%20180.7%20130.2%20183.5%20130.2%20266.4%20310.9%20266.4%20310.9%2085.7%20234.7%2085.7%22/%3E%3C/g%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -106,6 +106,10 @@ html,body{height:100%;font-family:var(--font);font-size:14px;background:var(--bg
 .new-btn:hover{background:rgba(255,170,0,.15)}
 .pals-btn{font-family:var(--font);font-size:.8rem;padding:.25rem .5rem;background:transparent;border:1px solid #4aba8a;color:#4aba8a;cursor:pointer;margin-left:auto;white-space:nowrap;flex-shrink:0}
 .pals-btn:hover{background:rgba(74,186,138,.15)}
+.pals-btn.on,.pals-btn.on:hover{background:#4aba8a;color:#000}
+/* %PALS on: the contacts list in three groups (pals, requested, requesting) */
+.pals-group-head{cursor:default}
+.pals-group-count{margin-left:auto;font-size:.7rem;color:var(--text-dim)}
 .sidebar-search{padding:.4rem .5rem;border-bottom:1px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:.4rem;background:var(--bg)}
 .sidebar-search-input{flex:1;min-width:0;font-family:var(--font);font-size:.8rem;background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:.3rem .5rem;outline:none}
 .sidebar-search-input:focus{border-color:var(--text-dim)}
@@ -1369,7 +1373,7 @@ html.stage-on .context-menu{z-index:10150!important}
           <button class="view-toggle-opt" id="toggleContact" onclick="switchView('contact')">CONTACTS</button>
         </div>
         <button class="new-btn" id="newBtn" onclick="createNote()">+ NEW</button>
-        <button class="pals-btn" id="palsBtn" style="display:none">%PALS</button>
+        <button class="pals-btn" id="palsBtn" style="display:none" onclick="togglePalsOnly()" aria-pressed="false" title="Show only pals">%PALS</button>
       </div>
       <div class="sidebar-search">
         <input class="sidebar-search-input" id="sidebarSearchInput" type="text" placeholder="search notes & people..." autocomplete="off" oninput="setSidebarSearch(this.value)">
@@ -2443,7 +2447,7 @@ const api = {
     console.log('[SSE] replaced, re-subscribed to',oldMeta.length,'paths');
   }
 };
-const state={notes:{},messages:{},pendingSends:{},dmUndelivered:{},artifacts:{},profiles:{},callGens:{},callMods:{},camOff:{},currentNoteId:'cover',currentNoteSub:null,notifications:new Set(),expandedNotes:new Set(),manualExpanded:new Set(),expandedSections:{ars:true,notes:true,shared:true,dm:true},replyingTo:null,replyingToEid:null,editingMsgId:null,editingEid:null,expandedThreads:new Set(),currentArtifactType:'code',lastMsgAuthor:null,pendingParent:null,palsView:false,palStatus:{},palRequestDeclined:new Set(),palRequestTimes:{},palRequestBusy:{},palRequestErrors:{},contacts:new Set(),dial:0,gossipHops:{},mentions:{},attention:{},activeCalls:{},inCall:null,blockNotifications:[],gossipEnvelopes:{},gossipFetching:{},gossipPending:{},gossipUnavailable:{},pendingJoins:{},joinRequests:[],pendingWalletMsg:null,discoveryNotes:{},removedFromNotes:{},pendingRefOpen:null,pendingGossipRef:null,noteAdmins:{},noteMuted:{},blockedBy:{},viewingProfileShip:null,artifactEnvelopes:{},artifactEnvHops:{},noteHostStatus:{},noteLineage:{},pendingForkInvites:{},acceptingForkRoots:new Set(),noteMemberRevs:{},retryingHosts:{},noteReadCursors:{},unreadDividers:{},searchQuery:'',searchDebounce:null,searchReqCounter:0,searchReqInFlight:0,searchMessageHits:[],searchMessageCapped:false,profileLookupReqCounter:0,profileLookupInFlight:{},profileLookupStatus:{},profileLookupTimers:{},notificationAcks:new Set(),noteActivity:{},noteUnreadActivity:{},noteRead:{},coverPreview:null,notePins:{},pinArtId:null,noteActive:{},gossipActive:{},appNotifications:{},artifactRefs:{},pendingRedirect:null,pendingDmTransition:null,documents:{},documentHistory:{},docView:{},docSaveWait:{},docReqSeq:0,docPeek:{},docSessionSeq:0};
+const state={notes:{},messages:{},pendingSends:{},dmUndelivered:{},artifacts:{},profiles:{},callGens:{},callMods:{},camOff:{},currentNoteId:'cover',currentNoteSub:null,notifications:new Set(),expandedNotes:new Set(),manualExpanded:new Set(),expandedSections:{ars:true,notes:true,shared:true,dm:true},replyingTo:null,replyingToEid:null,editingMsgId:null,editingEid:null,expandedThreads:new Set(),currentArtifactType:'code',lastMsgAuthor:null,pendingParent:null,palsView:false,palsOnly:false,palStatus:{},palRequestDeclined:new Set(),palRequestQuiet:new Set(),palRequestTimes:{},palRequestBusy:{},palRequestErrors:{},contacts:new Set(),dial:0,gossipHops:{},mentions:{},attention:{},activeCalls:{},inCall:null,blockNotifications:[],gossipEnvelopes:{},gossipFetching:{},gossipPending:{},gossipUnavailable:{},pendingJoins:{},joinRequests:[],pendingWalletMsg:null,discoveryNotes:{},removedFromNotes:{},pendingRefOpen:null,pendingGossipRef:null,noteAdmins:{},noteMuted:{},blockedBy:{},viewingProfileShip:null,artifactEnvelopes:{},artifactEnvHops:{},noteHostStatus:{},noteLineage:{},pendingForkInvites:{},acceptingForkRoots:new Set(),noteMemberRevs:{},retryingHosts:{},noteReadCursors:{},unreadDividers:{},searchQuery:'',searchDebounce:null,searchReqCounter:0,searchReqInFlight:0,searchMessageHits:[],searchMessageCapped:false,profileLookupReqCounter:0,profileLookupInFlight:{},profileLookupStatus:{},profileLookupTimers:{},notificationAcks:new Set(),noteActivity:{},noteUnreadActivity:{},noteRead:{},coverPreview:null,notePins:{},pinArtId:null,noteActive:{},gossipActive:{},appNotifications:{},artifactRefs:{},pendingRedirect:null,pendingDmTransition:null,documents:{},documentHistory:{},docView:{},docSaveWait:{},docReqSeq:0,docPeek:{},docSessionSeq:0};
 // call recording runtime (step 4), declared early so the call teardown paths reach it
 const callRec={active:false,starting:false,stopping:false,wanted:null,noteId:null,callId:null,audioOnly:false,recorder:null,parts:[],bytes:0,mime:'',startedAt:0,ctx:null,dest:null,sources:new Map(),canvas:null,drawTimer:null,uiTimer:null};
 // Phase G4 freshness: resolved profiles are fresh for 10 min; negative results
@@ -3483,6 +3487,7 @@ function handleUpdate(upd){
   else if(upd['remote-note-list']){const{ship,notes}=upd['remote-note-list'];Object.keys(state.discoveryNotes).forEach(k=>{if(state.discoveryNotes[k].creator===ship)delete state.discoveryNotes[k]});for(const n of notes)state.discoveryNotes[n.id]=n;const el=document.getElementById('viewProfileNotes');if(el&&state.viewingProfileShip===ship){el.innerHTML=renderProfileNotesHtml(ship,'none available')}if(state.pendingRefOpen&&state.pendingRefOpen.creator===ship){const _pnid=state.pendingRefOpen.noteId;clearTimeout(state.pendingRefOpen.timer);state.pendingRefOpen=null;if(state.discoveryNotes[_pnid]){openNoteDetailModal(_pnid)}else{showRefUnavailable(_pnid,'Note unavailable')}}}
   else if(upd['pal-list']){for(const entry of upd['pal-list']){const prior=state.palStatus[entry.ship];state.palStatus[entry.ship]=entry.status;trackPalRequestStatus(entry.ship,entry.status,prior)}if(state.palsView)renderPalsList();fetchVisibleEnvelopes();if(state.viewingProfileShip)updateViewProfileTags(state.viewingProfileShip);updateLogoBadge();refreshGrimoireIfOpen()}
   else if(upd['pal-declined-list']){state.palRequestDeclined=new Set(upd['pal-declined-list']);for(const ship of state.palRequestDeclined){delete state.palRequestTimes[ship];delete state.palRequestErrors[ship];clearPalRequestBusy(ship)}updateLogoBadge();refreshGrimoireIfOpen()}
+  else if(upd['pal-quiet-list']){state.palRequestQuiet=new Set(upd['pal-quiet-list']);updateLogoBadge();refreshGrimoireIfOpen()}
   else if(upd['pal-declined-updated']){const{ship,declined}=upd['pal-declined-updated'];if(declined){state.palRequestDeclined.add(ship);delete state.palRequestTimes[ship];delete state.palRequestErrors[ship];clearPalRequestBusy(ship)}else{state.palRequestDeclined.delete(ship)}updateLogoBadge();refreshGrimoireIfOpen()}
   else if(upd['contact-list']){state.contacts=new Set(upd['contact-list']);if(state.palsView)renderPalsList();if(state.viewingProfileShip)updateViewProfileTags(state.viewingProfileShip)}
   else if(upd['pal-removed']){const{ship}=upd['pal-removed'];const prior=state.palStatus[ship];delete state.palStatus[ship];trackPalRequestStatus(ship,'none',prior);if(state.palsView)renderPalsList();if(state.viewingProfileShip===ship)updateViewProfileTags(ship);updateLogoBadge();refreshGrimoireIfOpen()}
@@ -5176,10 +5181,36 @@ function contactShipsSorted(){
     return na.localeCompare(nb);
   });
 }
+// %PALS: only pals, in three groups top to bottom, each alphabetical by name
+const PALS_GROUPS=[['mutual','PALS'],['requested','REQUESTED'],['requesting','REQUESTING']];
+function palsOnlyShips(status){
+  const me='~'+api.ship;
+  return Object.keys(state.palStatus).filter(s=>s!==me&&state.palStatus[s]===status)
+    .sort((a,b)=>displayName(a).toLowerCase().localeCompare(displayName(b).toLowerCase()));
+}
+function syncPalsBtn(){
+  const b=document.getElementById('palsBtn');if(!b)return;
+  b.classList.toggle('on',state.palsOnly);
+  b.setAttribute('aria-pressed',state.palsOnly?'true':'false');
+  b.title=state.palsOnly?'Show all contacts':'Show only pals';
+}
+function togglePalsOnly(){state.palsOnly=!state.palsOnly;syncPalsBtn();renderPalsList()}
 function renderPalsList(){
   if(state.searchQuery){renderSidebarSearchResults();return}
   const el=document.getElementById('palsList');
   el.innerHTML='';
+  if(state.palsOnly){
+    let any=false;
+    for(const [st,label] of PALS_GROUPS){
+      const ships=palsOnlyShips(st);if(!ships.length)continue;any=true;
+      const h=document.createElement('div');h.className='section-header pals-group-head';h.dataset.group=st;
+      h.innerHTML='<span class="section-title">'+label+'</span><span class="pals-group-count">'+ships.length+'</span>';
+      el.appendChild(h);
+      for(const ship of ships)el.appendChild(makeContactItem(ship));
+    }
+    if(!any)el.innerHTML='<div style="padding:1rem;color:var(--text-dim);font-size:.85rem">No pals yet</div>';
+    return;
+  }
   const ships=contactShipsSorted();
   if(ships.length===0){
     el.innerHTML='<div style="padding:1rem;color:var(--text-dim);font-size:.85rem">No contacts discovered yet</div>';
@@ -13506,7 +13537,9 @@ function resolvePalRequest(ship,decision){
     clearPalRequestBusy(ship);state.palRequestErrors[ship]='Could not '+decision+' request.';refreshGrimoireIfOpen();
   });
 }
-function updateLogoBadge(){const el=document.getElementById('noltbookLogo');if(el)el.classList.toggle('has-notif',state.blockNotifications.some(bn=>!bn.seen)||state.joinRequests.length>0||pendingPalRequestShips().length>0||appNotifList().length>0)}
+// a quiet request (a one-sided %pals add found at the first sync with %pals) is listed
+// but does not light the badge
+function updateLogoBadge(){const el=document.getElementById('noltbookLogo');if(el)el.classList.toggle('has-notif',state.blockNotifications.some(bn=>!bn.seen)||state.joinRequests.length>0||pendingPalRequestShips().some(s=>!state.palRequestQuiet.has(s))||appNotifList().length>0)}
 // Durably ack passive condition rows (removed-status / host-deleted-status)
 // so the red dot stays clear across hard refresh. Optimistically marks the
 // ack locally and pokes the backend once per key. Fork-invite / join-request

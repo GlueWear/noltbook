@@ -1,4 +1,4 @@
-/-  noltbook, noltbook-calls
+/-  noltbook, noltbook-calls, pals
 /+  default-agent, dbug, server
 |%
 ::  state-33: durable per-counterparty DM display prefs (name + icon-url).
@@ -792,7 +792,7 @@
       ::  ===== request lanes (fetch-msg / msg-reply) =====
       fetch-lanes=(map [?(%fetch %reply) @p] nb-pool)
   ==
-::  state-85: state-84 plus the remote-scry publication record (+mesh-pub-sync).
+::  state-86: state-84 plus the remote-scry publication record (+mesh-pub-sync).
 ::  state-84 is FROZEN from here on.
 +$  state-85
   $:  %85
@@ -871,6 +871,91 @@
       ::  ===== own Cover / user-gossip posts published for remote scry =====
       ::  [note-id eid] -> the content hash its /mesh path was published under
       mesh-pub=(map [@ta @uv] @uv)
+  ==
+::  state-86: state-85 plus the %pals mirror (+pals-sync). state-85 is FROZEN from here on.
++$  state-86
+  $:  %86
+      notes=(map @ta note:noltbook)
+      messages=(map @ta (list message:noltbook))
+      artifacts=(map @ta artifact:noltbook)
+      profiles=(map @p profile:noltbook)
+      transactions=(list transaction:noltbook)
+      current-note=@ta
+      peers=(set @p)
+      has-avatar=?
+      pal-outgoing=(set @p)
+      pal-incoming=(set @p)
+      pal-blocked=(set @p)
+      blocked-by=(set @p)
+      dial=@ud
+      gossip-hops=(map @da @ud)
+      mentions=(map @ta (list [id=@da eid=(unit @uv) author=@p]))
+      calls=(map @ta call-snapshot:noltbook)
+      call-leases=(map @ta (map @p @da))
+      gossip-envelopes=(map @ta (map @da envelope:noltbook))
+      headlines=(map @ta @t)
+      seq-counters=(map @ta @ud)
+      join-requests=(map @ta (set @p))
+      note-admins=(map @ta (set @p))
+      note-muted=(map @ta (set @p))
+      artifact-envelopes=(map @ta (map @ta artifact-envelope:noltbook))
+      host-status=(map @ta ?(%host-deleted %host-unreachable))
+      fork-origin=(map @ta @uv)
+      fork-version=(map @ta @ud)
+      fork-of=(map @ta [host=@p nid=@ta])
+      pending-fork-invites=(map @ta pending-fork-invite:noltbook)
+      fork-invitees=(map @ta (set @p))
+      contacts=(set @p)
+      dm-prefs=(map @p dm-pref)
+      member-revs=(map @ta @ud)
+      fork-parent-version=(map @ta @ud)
+      host-checks=(map @ta @da)
+      notification-acks=(set durable-notification-ack:noltbook)
+      note-activity=(map @ta @da)
+      note-read=(map @ta @da)
+      attention=(map @ta (list attention-item:noltbook))
+      cleared-mentions=(map @ta (list [id=@da eid=(unit @uv)]))
+      via-by-eid=(map @uv via-app:noltbook)
+      note-pins=(map @ta note-pin:noltbook)
+      note-apps=(map @ta app-note-meta:noltbook)
+      note-active=(map @ta note-active:noltbook)
+      app-grants=(map @tas app-grant:noltbook)
+      note-unread-activity=(map @ta @da)
+      note-members=(map @ta (set @p))
+      app-notifications=(map [@tas @t] app-notification:noltbook)
+      dm-artifact-refs=(map @uv dm-artifact-ref:noltbook)
+      dm-artifact-tombs=(map @uv dm-artifact-tomb:noltbook)
+      dm-msg-tombs=(map dm-message-key:noltbook @da)
+      peer-proto=(map @p @ud)
+      pending-dm-fetches=(map @ta pending-dm-fetch:noltbook)
+      note-artifact-tombs=(map @ta note-artifact-tomb:noltbook)
+      mesh-tombs=(set @uv)
+      mesh-tomb-meta=(map @uv mesh-tomb:noltbook)
+      dm-imports=(map @uv dm-import:noltbook)
+      import-only-dms=(set @ta)
+      pending-icon-fetches=(map @ta pending-icon-fetch:noltbook)
+      pending-img-writes=(map @ta pending-img-write:noltbook)
+      pending-profile-lookups=(map @ud pending-profile-lookup:noltbook)
+      sfu-mode=call-transport:noltbook
+      documents=(map @ta document-current:noltbook)
+      document-history=(map @ta (list document-version:noltbook))
+      gossip-active=(map @ta (map [@p @tas] note-active:noltbook))
+      call-mods=(map @ta call-mod-snap:noltbook)
+      pal-declined=(set @p)
+      uav-asks=(map @p uav-ask)
+      ::  ===== DM receipt queues =====
+      dm-acks=(map [@ta @p] dm-ack)
+      ::  ===== request lanes (fetch-msg / msg-reply) =====
+      fetch-lanes=(map [?(%fetch %reply) @p] nb-pool)
+      ::  ===== own Cover / user-gossip posts published for remote scry =====
+      ::  [note-id eid] -> the content hash its /mesh path was published under
+      mesh-pub=(map [@ta @uv] @uv)
+      ::  ===== %pals, cooperatively (+pals-sync) =====
+      pals-targets=(set @p)
+      pals-leeches=(set @p)
+      pals-base=(set @p)
+      pals-quiet=(set @p)
+      pals-synced=?
   ==
 +$  card  card:agent:gall
 ::
@@ -3079,8 +3164,8 @@
 ::  lose==win. Group/fork/gossip-only fields hold no ordinary-DM data and are left
 ::  alone; pending-dm-fetches/dm-msg-tombs key by entry identity (not note-id).
 ++  reconcile-dm-roots
-  |=  [st=state-85 lose=@ta win=@ta cn=note:noltbook]
-  ^-  state-85
+  |=  [st=state-86 lose=@ta win=@ta cn=note:noltbook]
+  ^-  state-86
   ?:  =(lose win)  st
   =*  s  st
   ::  notes: install canonical winner, drop loser
@@ -3268,6 +3353,27 @@
 ::  empty lease map. A call in flight does NOT survive: every note that had one gets
 ::  a cleared record at generation 1 -- a real generation-bearing empty snapshot, so
 ::  the browser badge disappears on load and the next start allocates generation 2.
+++  upgrade-85-to-86
+  ::  Adds the %pals mirror, empty: the first sync with %pals (if it runs on this ship)
+  ::  fills it (+pals-sync). Every other field carried verbatim.
+  |=  o=state-85
+  ^-  state-86
+  :*  %86
+      notes.o  messages.o  artifacts.o  profiles.o  transactions.o  current-note.o
+      peers.o  has-avatar.o  pal-outgoing.o  pal-incoming.o  pal-blocked.o  blocked-by.o
+      dial.o  gossip-hops.o  mentions.o  calls.o  call-leases.o  gossip-envelopes.o
+      headlines.o  seq-counters.o  join-requests.o  note-admins.o  note-muted.o  artifact-envelopes.o
+      host-status.o  fork-origin.o  fork-version.o  fork-of.o  pending-fork-invites.o  fork-invitees.o
+      contacts.o  dm-prefs.o  member-revs.o  fork-parent-version.o  host-checks.o  notification-acks.o
+      note-activity.o  note-read.o  attention.o  cleared-mentions.o  via-by-eid.o  note-pins.o
+      note-apps.o  note-active.o  app-grants.o  note-unread-activity.o  note-members.o  app-notifications.o
+      dm-artifact-refs.o  dm-artifact-tombs.o  dm-msg-tombs.o  peer-proto.o  pending-dm-fetches.o  note-artifact-tombs.o
+      mesh-tombs.o  mesh-tomb-meta.o  dm-imports.o  import-only-dms.o  pending-icon-fetches.o  pending-img-writes.o
+      pending-profile-lookups.o  sfu-mode.o  documents.o  document-history.o  gossip-active.o  call-mods.o
+      pal-declined.o  uav-asks.o  dm-acks.o  fetch-lanes.o  mesh-pub.o
+      ::  new in %86
+      ~  ~  ~  ~  %.n
+  ==
 ++  upgrade-84-to-85
   ::  Adds the remote-scry publication record, empty: the first load publishes every
   ::  own Cover / gossip post (+mesh-pub-sync). Every other field carried verbatim.
@@ -3654,8 +3760,8 @@
       pending-profile-lookups.o
   ==
 ++  migrate-dm-artifacts
-  |=  [our=@p st=state-85]
-  ^-  state-85
+  |=  [our=@p st=state-86]
+  ^-  state-86
   =*  s  st
   =/  targets=(list [aid=@ta a=artifact:noltbook])
     %+  murn  ~(tap by artifacts.s)
@@ -3667,7 +3773,7 @@
     ?~  nt  ~
     ?.  (is-ordinary-dm u.nt)  ~
     `[aid a]
-  |-  ^-  state-85
+  |-  ^-  state-86
   ?~  targets  s
   =/  a=artifact:noltbook  a.i.targets
   =/  eid=@uv  (dm-artifact-eid a)
@@ -4238,7 +4344,7 @@
 ::  than relying on that. See FUTURE(cleanup-scope) above for why these exclusions are
 ::  a group and must be relaxed together, never individually.
 ++  notebook-subtree-private
-  |=  [our=@p ids=(list @ta) st=state-85]
+  |=  [our=@p ids=(list @ta) st=state-86]
   ^-  ?
   ::  an empty subtree proves nothing.
   ?~  ids  %.n
@@ -4358,11 +4464,11 @@
 ::  %remote-mesh-edit; a legacy post with no entry-meta cannot be addressed and is
 ::  edited locally only.
 ++  mesh-edit-own
-  |=  [=bowl:gall nid=@ta mid=@da eid=(unit @uv) text=@t sin=state-85]
-  =|  state-85
+  |=  [=bowl:gall nid=@ta mid=@da eid=(unit @uv) text=@t sin=state-86]
+  =|  state-86
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-85)
+  ^-  (quip card state-86)
   =/  nt  (~(get by notes) nid)
   ?~  nt  `state
   =/  cur=(list message:noltbook)  (fall (~(get by messages) nid) ~)
@@ -4434,8 +4540,8 @@
 ::  namespace, so it is handled exactly as the author's poke answer would be (with
 ::  src set to the author), after checking it is the post its path names.
 ++  mesh-sage
-  |=  [=bowl:gall who=@p pax=path gag=* sin=state-85]
-  ^-  (quip card state-85)
+  |=  [=bowl:gall who=@p pax=path gag=* sin=state-86]
+  ^-  (quip card state-86)
   ?@  gag  `sin
   =/  sp=path  (slag 6 pax)
   ?.  ?=([%mesh @ @ @ ~] sp)  `sin
@@ -4459,8 +4565,8 @@
 ::  mesh-pub-sync: on load, publish every own post not yet published under its current
 ::  hash, and cull every published path whose post is gone or has changed.
 ++  mesh-pub-sync
-  |=  [our=@p st=state-85]
-  ^-  (quip card state-85)
+  |=  [our=@p st=state-86]
+  ^-  (quip card state-86)
   =/  want=(map [@ta @uv] [h=@uv m=message:noltbook])
     %-  ~(gas by *(map [@ta @uv] [h=@uv m=message:noltbook]))
     %-  zing
@@ -4500,8 +4606,8 @@
 ++  env-cap     5.000
 +$  exp-post  [id=@da eid=(unit @uv) pe=(unit @uv) pi=(unit @da) t=@da]
 ++  expire-mesh
-  |=  [nid=@ta now=@da st=state-85]
-  ^-  state-85
+  |=  [nid=@ta now=@da st=state-86]
+  ^-  state-86
   =/  nt  (~(get by notes.st) nid)
   ?~  nt  st
   ?.  (is-mesh-note nid u.nt)  st
@@ -4594,11 +4700,11 @@
     notes               (~(put by notes.st) nid (recompute-mesh-note u.nt msgs new-t new-a))
   ==
 ++  mesh-edit-take
-  |=  [=bowl:gall [nid=@ta eid=@uv mid=@da author=@p rev=@ud] sin=state-85]
-  =|  state-85
+  |=  [=bowl:gall [nid=@ta eid=@uv mid=@da author=@p rev=@ud] sin=state-86]
+  =|  state-86
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-85)
+  ^-  (quip card state-86)
   =/  nt  (~(get by notes) nid)
   ?~  nt  `state
   ?.  (is-mesh-note nid u.nt)  `state
@@ -5053,8 +5159,8 @@
 ::  repair-take: a fact on our /repair watch. Only the host's invite and child notes are
 ::  taken, through +rem-handle exactly as its pokes would be (src.bowl is the host).
 ++  repair-take
-  |=  [=bowl:gall =cage sin=state-85]
-  ^-  (quip card state-85)
+  |=  [=bowl:gall =cage sin=state-86]
+  ^-  (quip card state-86)
   ?.  =(%noltbook-remote p.cage)  `sin
   =/  rem  !<(remote:noltbook q.cage)
   ?.  ?=(?(%remote-invite %remote-child-note) -.rem)  `sin
@@ -5083,7 +5189,7 @@
 ::  note-extra-cards: the optional part of a note's snapshot, on the current watch --
 ::  the pin, the live "active" status, and artifact envelopes (%group and gossip).
 ++  note-extra-cards
-  |=  [nid=@ta now=@da gossipy=? st=state-85]
+  |=  [nid=@ta now=@da gossipy=? st=state-86]
   ^-  (list card)
   =,  st
   =/  nt=(unit note:noltbook)  (~(get by notes) nid)
@@ -5107,7 +5213,7 @@
 ::  the optional facts, then the kick. A ship not allowed to watch the note gets the
 ::  kick alone.
 ++  note-meta-facts
-  |=  [who=@p nid=@ta our=@p now=@da st=state-85]
+  |=  [who=@p nid=@ta our=@p now=@da st=state-86]
   ^-  (list card)
   =/  nt=(unit note:noltbook)  (~(get by notes.st) nid)
   =/  facts=(list card)
@@ -5183,8 +5289,8 @@
 ::  for it goes now (its mark, attachments, pin and mentions too), our watch on the
 ::  other ship ends, and nothing later hands the old history back (+dm-fresh-messages).
 ++  dm-leave
-  |=  [=bowl:gall nid=@ta n=note:noltbook arts=(map @ta artifact:noltbook) st=state-85]
-  ^-  (quip card state-85)
+  |=  [=bowl:gall nid=@ta n=note:noltbook arts=(map @ta artifact:noltbook) st=state-86]
+  ^-  (quip card state-86)
   =/  =wire  /remote-note/[nid]
   =/  unwatch=(list card)
     ?.  (~(has by wex.bowl) [wire creator.n %noltbook])  ~
@@ -5923,11 +6029,11 @@
 ::  Nobody targets the host or themselves, and only the host acts on another admin.
 ::  DM calls have no moderation, but either person may record one.
 ++  call-mod-apply
-  |=  [=bowl:gall actor=@p nid=@ta cid=@ta target=@p op=@tas sin=state-85]
-  =|  state-85
+  |=  [=bowl:gall actor=@p nid=@ta cid=@ta target=@p op=@tas sin=state-86]
+  =|  state-86
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-85)
+  ^-  (quip card state-86)
   =/  nt-u  (~(get by notes) nid)
   ?~  nt-u  `state
   =/  nt=note:noltbook  u.nt-u
@@ -6173,6 +6279,206 @@
   |=  [host=@p ids=(list @ta)]
   ^-  card
   (rpoke /call-sync/(scot %p host) host `remote:noltbook`[%remote-call-sync ids])
+::  ===== %PALS, COOPERATIVELY =====
+::  ~paldev's %pals is a friend list many apps share. When it runs on this ship,
+::  Noltbook's pals and %pals's are one list: a ship added or removed (or blocked) in
+::  either is added or removed in the other. Noltbook never needs it -- without %pals
+::  none of this does anything -- and it only ever talks to the %pals on this ship:
+::  each app still tells the other ship through its own agent.
+::
+::    pals-targets  the ships we follow as far as %pals is concerned: every Noltbook
+::                  follow and every %pals target. A %pals target not seen running
+::                  Noltbook is ONLY here: shown, never contacted by Noltbook. (At
+::                  load Noltbook pokes and watches every ship in pal-outgoing, and a
+::                  ship without Noltbook can never answer.) Once seen running it, it
+::                  becomes a real follow (+pals-self %add-pal).
+::    pals-leeches  the ships that added us in %pals, as %pals last said: shown as
+::                  following us, never contacted.
+::    pals-base     the list as both last agreed, so a later sync can tell "removed in
+::                  %pals" from "added in Noltbook" (+pals-plan, a three-way merge).
+::    pals-quiet    one-sided %pals adds found at the first sync: listed as requests,
+::                  not alerted (they may be years old).
+::    pals-synced   the first sync has run. Until it has, nothing here is kept.
+::
+::  A sync runs at load and whenever a browser opens Noltbook, if %pals runs and we are
+::  not subscribed to it -- never on a timer. Once subscribed, every change arrives as
+::  it happens (on-agent /pals/targets, /pals/leeches).
+::
+::  pals-up: does %pals run on this ship?
+++  pals-up
+  |=  =bowl:gall
+  ^-  ?
+  .^(? %gu /(scot %p our.bowl)/pals/(scot %da now.bowl)/$)
+::  pals-missing: the %pals subscriptions we do not hold
+++  pals-missing
+  |=  =bowl:gall
+  ^-  (list wire)
+  %+  skip  `(list wire)`~[/pals/targets /pals/leeches]
+  |=(w=wire (~(has by wex.bowl) [w our.bowl %pals]))
+::  pals-cmd: a command to the %pals on this ship
+++  pals-cmd
+  |=  [our=@p cmd=command:pals]
+  ^-  card
+  [%pass /pals/cmd %agent [our %pals] %poke %pals-command !>(cmd)]
+::  pals-self: one of our own pal actions, run exactly as if the user had made it --
+::  its rules, its messages to the other ship, its facts to the browser
+++  pals-self
+  |=  [our=@p act=action:noltbook]
+  ^-  card
+  [%pass /pals/self %agent [our %noltbook] %poke %noltbook-action !>(act)]
+::  pals-nb: has `who` been seen running Noltbook? Its profile, a request from it,
+::  either side of the peer channel, or a note we share with it.
+++  pals-nb
+  |=  $:  =bowl:gall  who=@p  profiles=(map @p profile:noltbook)
+          inc=(set @p)  notes=(map @ta note:noltbook)
+      ==
+  ^-  ?
+  ?|  (~(has by profiles) who)
+      (~(has in inc) who)
+      (~(has in (peer-subbed bowl)) who)
+      =([~ %.y] (bind (~(get by wex.bowl) [(peer-path who) who %noltbook]) head))
+      (lien ~(val by notes) |=(n=note:noltbook (~(has in users.n) who)))
+  ==
+::  pal-eff: a ship's pal status as the user sees it -- Noltbook's own relationship
+::  together with %pals's
+++  pal-eff
+  |=  [who=@p out=(set @p) inc=(set @p) blk=(set @p) pt=(set @p) pl=(set @p)]
+  ^-  pal-status:noltbook
+  (pal-status-of who (~(uni in out) pt) (~(uni in inc) pl) blk)
+::  pals-fact: tell the browser where `who` stands now
+++  pals-fact
+  |=  $:  who=@p  contacts=(set @p)  out=(set @p)  inc=(set @p)  blk=(set @p)
+          pt=(set @p)  pl=(set @p)
+      ==
+  ^-  card
+  =/  st=pal-status:noltbook  (pal-eff who out inc blk pt pl)
+  ?:  |((~(has in contacts) who) !=(%none st))  (gf-notes [%pal-update who st])
+  (gf-notes [%pal-removed who])
+::  pal-list-upd: every ship with a relationship, and its status as the user sees it
+++  pal-list-upd
+  |=  [our=@p sin=state-86]
+  ^-  update:noltbook
+  =/  pal-set=(set @p)
+    =/  s=(set @p)  contacts.sin
+    =/  s=(set @p)  (~(uni in s) pal-outgoing.sin)
+    =/  s=(set @p)  (~(uni in s) pal-incoming.sin)
+    =/  s=(set @p)  (~(uni in s) pal-blocked.sin)
+    =/  s=(set @p)  (~(uni in s) pals-targets.sin)
+    =/  s=(set @p)  (~(uni in s) pals-leeches.sin)
+    (~(del in s) our)
+  :-  %pal-list
+  %+  turn  ~(tap in pal-set)
+  |=  p=@p
+  :-  p
+  %:  pal-eff  p  pal-outgoing.sin  pal-incoming.sin  pal-blocked.sin
+      pals-targets.sin  pals-leeches.sin
+  ==
+::  pals-follow: a follow (add) or unfollow (remove, block) made in Noltbook, carried
+::  to %pals -- at once when it runs, else at the next sync (+pals-plan sees it against
+::  pals-base). Nothing before the first sync: that one takes every follow across.
+++  pals-follow
+  |=  [=bowl:gall who=@p add=? synced=? pt=(set @p) pb=(set @p)]
+  ^-  [(list card) (set @p) (set @p)]
+  ?.  synced  [~ pt pb]
+  ?:  add
+    ?:  (~(has in pt) who)  [~ pt pb]
+    =/  up=?  (pals-up bowl)
+    :+  ?.(up ~ ~[(pals-cmd our.bowl [%meet who ~])])
+      (~(put in pt) who)
+    ?.(up pb (~(put in pb) who))
+  ?.  (~(has in pt) who)  [~ pt pb]
+  =/  up=?  (pals-up bowl)
+  :+  ?.(up ~ ~[(pals-cmd our.bowl [%part who ~])])
+    (~(del in pt) who)
+  ?.(up pb (~(del in pb) who))
+::  pals-plan: line up %pals's targets `t` (and leeches `l`) with Noltbook's follows `v`,
+::  against the list both last agreed on, `b`. Removed on either side since `b` is
+::  removed on the other; added on either side is added on the other; a ship blocked in
+::  Noltbook leaves %pals. Pure, so it can be tested on its own.
++$  pals-diff
+  $:  meet=(set @p)       ::  to add in %pals
+      part=(set @p)       ::  to remove from %pals
+      follow=(set @p)     ::  added in %pals: now followed in Noltbook too
+      unfollow=(set @p)   ::  removed in %pals: no longer followed in Noltbook
+      mirror=(set @p)     ::  the agreed list after this sync
+      quiet=(set @p)      ::  one-sided %pals adds to list without an alert
+  ==
+++  pals-plan
+  |=  $:  t=(set @p)  l=(set @p)  b=(set @p)  v=(set @p)
+          blk=(set @p)  inc=(set @p)  synced=?
+      ==
+  ^-  pals-diff
+  ::  a %pals installed afresh holds none of what we last agreed on (only the ~paldev
+  ::  every install adds): merge as if for the first time. Read against `b`, every
+  ::  pal would look removed in %pals and be removed here.
+  =/  b=(set @p)
+    =/  bb=(set @p)  (~(del in b) ~paldev)
+    ?:  &(!=(~ bb) =(~ (~(int in bb) t)))  ~
+    b
+  =/  v=(set @p)      (~(dif in v) blk)
+  =/  add-p=(set @p)  (~(dif in (~(dif in t) b)) blk)
+  =/  rem-p=(set @p)  (~(dif in b) t)
+  =/  add-n=(set @p)  (~(dif in v) b)
+  =/  rem-n=(set @p)  (~(dif in b) v)
+  =/  m=(set @p)      (~(dif in (~(uni in v) add-p)) rem-p)
+  :*  (~(dif in add-n) t)
+      (~(int in (~(uni in rem-n) blk)) t)
+      add-p
+      (~(int in rem-p) v)
+      m
+      ?:  synced  ~
+      (~(dif in (~(dif in (~(dif in l) m)) blk)) inc)
+  ==
+::  pals-sync: if %pals runs and we are not subscribed to it, line the two lists up
+::  (+pals-plan) and subscribe. Our commands to %pals go before the subscription, so
+::  the list it then sends already has them.
+++  pals-sync
+  |=  [=bowl:gall sin=state-86]
+  ^-  (quip card state-86)
+  ?.  (pals-up bowl)  `sin
+  =/  miss=(list wire)  (pals-missing bowl)
+  ?~  miss  `sin
+  =/  pre=path  /(scot %p our.bowl)/pals/(scot %da now.bowl)
+  =/  t=(set @p)  (~(del in .^((set @p) %gx (weld pre /targets/noun))) our.bowl)
+  =/  l=(set @p)  (~(del in .^((set @p) %gx (weld pre /leeches/noun))) our.bowl)
+  =/  pl=pals-diff
+    %:  pals-plan  t  l  pals-base.sin
+        (~(uni in pal-outgoing.sin) pals-targets.sin)
+        pal-blocked.sin  pal-incoming.sin  pals-synced.sin
+    ==
+  ::  newly followed in %pals and seen running Noltbook: a real follow
+  =/  promote=(list @p)
+    %+  skim  ~(tap in follow.pl)
+    |=  p=@p
+    ?&  !(~(has in pal-outgoing.sin) p)
+        (pals-nb bowl p profiles.sin pal-incoming.sin notes.sin)
+    ==
+  ::  removed in %pals and really followed here: unfollow
+  =/  drop=(list @p)
+    (skim ~(tap in unfollow.pl) |=(p=@p (~(has in pal-outgoing.sin) p)))
+  =/  nex=state-86
+    %=  sin
+      pals-targets  mirror.pl
+      pals-leeches  l
+      pals-base     mirror.pl
+      pals-quiet    (~(uni in pals-quiet.sin) quiet.pl)
+      pals-synced   %.y
+    ==
+  :_  nex
+  ;:  weld
+    (turn ~(tap in meet.pl) |=(p=@p (pals-cmd our.bowl [%meet p ~])))
+    (turn ~(tap in part.pl) |=(p=@p (pals-cmd our.bowl [%part p ~])))
+    (turn promote |=(p=@p (pals-self our.bowl [%add-pal p])))
+    (turn drop |=(p=@p (pals-self our.bowl [%remove-pal p])))
+    %+  turn  miss
+    |=  w=wire
+    ^-  card
+    ?>  ?=([%pals @ ~] w)
+    [%pass w %agent [our.bowl %pals] %watch t.w]
+    :~  (gf-notes (pal-list-upd our.bowl nex))
+        (gf-notes [%pal-quiet-list ~(tap in pals-quiet.nex)])
+    ==
+  ==
 ::  pal-status-of: the visible pal status for `target` from our actual sets.
 ++  pal-status-of
   |=  [target=@p outgoing=(set @p) incoming=(set @p) blocked=(set @p)]
@@ -6306,8 +6612,8 @@
 ::  its view of our pal relationship -- taken by +rem-handle exactly as its poke would
 ::  be (src.bowl is that ship). Anything else is ignored.
 ++  peer-take
-  |=  [=bowl:gall =cage sin=state-85]
-  ^-  (quip card state-85)
+  |=  [=bowl:gall =cage sin=state-86]
+  ^-  (quip card state-86)
   ?.  =(%noltbook-remote p.cage)  `sin
   =/  rem  !<(remote:noltbook q.cage)
   ?.  ?=(?(%remote-profile %remote-pal-sync) -.rem)  `sin
@@ -6360,11 +6666,11 @@
   ::  Option-1: the whole %noltbook-remote dispatch moved OUT of the on-poke battery.
   ::  =| / =* / =. re-expose state-67 faces exactly like the door, so handler bodies are
   ::  unchanged except this->state. on-poke delegates: =^ cards state (rem-handle bowl rem state).
-  |=  [=bowl:gall rem=remote:noltbook sin=state-85]
-  =|  state-85
+  |=  [=bowl:gall rem=remote:noltbook sin=state-86]
+  =|  state-86
   =*  state  -
   =.  state  sin
-  ^-  (quip card state-85)
+  ^-  (quip card state-86)
     ?-  -.rem
     ::
     ::  ===== document notes =====
@@ -7744,8 +8050,13 @@
         ?.  (~(has in users.n) src.bowl)  ~
         `/notes/[k]
       =/  fwd=(list card)  ?~(hosted ~ ~[(gf-paths hosted upd)])
+      ::  %PALS: a ship we follow in %pals only, now seen running Noltbook
+      =/  promo-cards=(list card)
+        ?.  (~(has in pals-targets) src.bowl)  ~
+        ?:  (~(has in pal-outgoing) src.bowl)  ~
+        ~[(pals-self our.bowl [%add-pal src.bowl])]
       :_  state(profiles (~(put by profiles) ship.rem profile.rem))
-      [(gf-notes upd) fwd]
+      [(gf-notes upd) (weld fwd promo-cards)]
     ::
         %remote-profile-request
       ::  Phase 3: a peer is asking us for our profile. Silently drop if they
@@ -8019,8 +8330,13 @@
       =/  new-incoming=(set @p)  (~(put in pal-incoming) src.bowl)
       =/  new-peers=(set @p)  (~(put in peers) src.bowl)
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-outgoing) src.bowl)  %mutual
+        ?:  (~(has in (~(uni in pal-outgoing) pals-targets)) src.bowl)  %mutual
         %requested
+      ::  %PALS: a ship we follow in %pals only, now seen running Noltbook
+      =/  promo-cards=(list card)
+        ?.  (~(has in pals-targets) src.bowl)  ~
+        ?:  (~(has in pal-outgoing) src.bowl)  ~
+        ~[(pals-self our.bowl [%add-pal src.bowl])]
       =/  upd=update:noltbook  [%pal-update src.bowl status]
       ::  send our profile back so they have our display name + avatar -- unless they
       ::  subscribe to our peer channel, which already gave it to them (+prof-ensure-cards)
@@ -8037,7 +8353,7 @@
         ?:  (~(has in pal-incoming) src.bowl)  ~
         (gossip-active-hello src.bowl our.bowl gossip-active now.bowl)
       :_  state(pal-incoming new-incoming, peers new-peers)
-      :(weld prof-cards [(gf-notes upd) ~] hey-back ga-cards)
+      :(weld prof-cards [(gf-notes upd) ~] hey-back ga-cards promo-cards)
     ::
         %remote-bye
       ::  a ship no longer wants to be pals
@@ -8049,10 +8365,11 @@
         ?|  (~(has in contacts) src.bowl)
             (~(has in pal-outgoing) src.bowl)
             (~(has in pal-blocked) src.bowl)
+            (~(has in pals-targets) src.bowl)
+            (~(has in pals-leeches) src.bowl)
         ==
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-outgoing) src.bowl)  %requesting
-        %none
+        (pal-eff src.bowl pal-outgoing new-incoming pal-blocked pals-targets pals-leeches)
       =/  upd=update:noltbook
         ?:  still-visible  [%pal-update src.bowl status]
         [%pal-removed src.bowl]
@@ -8077,7 +8394,7 @@
         (~(del in pal-declined) peer)
       =/  declined=?  (~(has in new-declined) peer)
       =/  old-status=pal-status:noltbook
-        (pal-status-of peer pal-outgoing pal-incoming pal-blocked)
+        (pal-eff peer pal-outgoing pal-incoming pal-blocked pals-targets pals-leeches)
       ::  apply their authoritative outgoing -> our pal-incoming. never keep them in
       ::  incoming while we block them, while they block us, or when they don't follow us.
       =/  new-incoming=(set @p)
@@ -8085,7 +8402,7 @@
         ?:  ?|(blocked.rem =(%.n outgoing.rem))  (~(del in pal-incoming) peer)
         (~(put in pal-incoming) peer)
       =/  new-status=pal-status:noltbook
-        (pal-status-of peer pal-outgoing new-incoming pal-blocked)
+        (pal-eff peer pal-outgoing new-incoming pal-blocked pals-targets pals-leeches)
       ::  emit a fact only when the visible status actually changed (idempotent).
       =/  status-cards=(list card)
         ?:  =(old-status new-status)  ~
@@ -8094,6 +8411,8 @@
               (~(has in pal-outgoing) peer)
               (~(has in new-incoming) peer)
               (~(has in pal-blocked) peer)
+              (~(has in pals-targets) peer)
+              (~(has in pals-leeches) peer)
           ==
         ?:  still-visible  ~[(gf-notes [%pal-update peer new-status])]
         ~[(gf-notes [%pal-removed peer])]
@@ -10640,8 +10959,8 @@
 ::  artifact, already-tombstoned, or unauthorized sender — is a harmless no-op ([~ st]), so
 ::  duplicate and replayed requests neither mutate state nor emit a marker.
 ++  delete-note-artifact
-  |=  [=bowl:gall sender=@p nid=@ta aid=@ta st=state-85]
-  ^-  [(list card:agent:gall) state-85]
+  |=  [=bowl:gall sender=@p nid=@ta aid=@ta st=state-86]
+  ^-  [(list card:agent:gall) state-86]
   =/  nt  (~(get by notes.st) nid)
   ?~  nt  [~ st]
   ::  we must host this note; shared %group/%notebook only
@@ -10700,7 +11019,7 @@
   =/  del-upd=update:noltbook  [%artifact-deleted aid]
   =/  msg-upd=update:noltbook  [%new-message sys-msg ~ ~ ~]
   =/  pax=path  ~[%notes nid]
-  =/  st2=state-85
+  =/  st2=state-86
     %=  st
       artifacts             (~(del by artifacts.st) aid)
       note-pins             new-pins
@@ -10834,7 +11153,7 @@
   ~[(gf-paths paths `update:noltbook`[%app-notifications-updated ~(val by live)])]
 --
 %-  agent:dbug
-=|  state-85
+=|  state-86
 =*  state  -
 ^-  agent:gall
 |_  =bowl:gall
@@ -10859,8 +11178,11 @@
           ?=([%79 *] q.old)  ?=([%80 *] q.old)
           ?=([%81 *] q.old)  ?=([%82 *] q.old)
           ?=([%83 *] q.old)  ?=([%84 *] q.old)  ?=([%85 *] q.old)
+          ?=([%86 *] q.old)
       ==
-  =/  base=state-85
+  =/  base=state-86
+    ?:  ?=([%86 *] q.old)  !<(state-86 old)
+    %-  upgrade-85-to-86
     ?:  ?=([%85 *] q.old)  !<(state-85 old)
     %-  upgrade-84-to-85
     ?:  ?=([%84 *] q.old)  !<(state-84 old)
@@ -10883,7 +11205,7 @@
         (upgrade-78-to-79 (upgrade-77-to-78 (upgrade-76-to-77 (upgrade-75-to-76 !<(state-75 old)))))
       (upgrade-79-to-80 s79)
     (upgrade-80-to-81 s80)
-  =/  based=state-85
+  =/  based=state-86
     %=  base
       note-members       (ensure-note-members note-members.base notes.base)
       app-notifications  (app-notifications-live app-notifications.base now.bowl)
@@ -10927,11 +11249,11 @@
     ^-  [@ta call-snapshot:noltbook]
     ?.  (~(has in ended) nid)  [nid sn]
     [nid [nid +(gen.sn) ~]]
-  =/  based=state-85
+  =/  based=state-86
     based(calls reloaded, call-leases *(map @ta (map @p @da)))
   ::  idempotent normalization of remote-owned ordinary-DM %file/%app artifacts into
   ::  content-free references (no content read/write; nothing serveable by a noncreator).
-  =/  loaded=state-85  (migrate-dm-artifacts our.bowl based)
+  =/  loaded=state-86  (migrate-dm-artifacts our.bowl based)
   ::  Cover / user gossip notice expiry, once per load (+expire-mesh skips other notes)
   =.  loaded
     =/  ids=(list @ta)  ~(tap in ~(key by notes.loaded))
@@ -11047,7 +11369,9 @@
     ?.  =(p /notes/cover)  ~
     ?:  =(s our.bowl)  ~
     `[%give %kick ~[/notes/cover] `s]
-  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards unlock-cards resub-cards (build-host-status-cards rewatched ~) (ensure-data-desk bowl) peer-watch mesh-pub-cards) this(state loaded)]
+  ::  %PALS: line our pals up with %pals's if it runs and we are not subscribed yet
+  =^  pals-cards  loaded  (pals-sync bowl loaded)
+  [:(weld prof-cards call-cards pal-sync-cards meta-repair-cards cover-cleanup-cards unlock-cards resub-cards (build-host-status-cards rewatched ~) (ensure-data-desk bowl) peer-watch mesh-pub-cards pals-cards) this(state loaded)]
 ++  on-watch
   |=  =path
   ^-  (quip card _this)
@@ -11070,7 +11394,12 @@
     ?<  =(who our.bowl)
     ?:  (~(has in pal-blocked) who)  [~[[%give %kick ~ ~]] this]
     :_  this
-    (peer-hello who our.bowl profiles pal-outgoing pal-incoming pal-blocked pal-declined)
+    %+  weld
+      (peer-hello who our.bowl profiles pal-outgoing pal-incoming pal-blocked pal-declined)
+    ::  %PALS: a ship we follow in %pals only, now seen running Noltbook
+    ?.  (~(has in pals-targets) who)  ~
+    ?:  (~(has in pal-outgoing) who)  ~
+    ~[(pals-self our.bowl [%add-pal who])]
   ::
       [%repair @ ~]
     ::  MEMBERSHIP REPAIR, pulled: a member that lost its copy of one of our notes asks
@@ -11109,6 +11438,8 @@
       [%notes ~]
     ::  local frontend only
     ?>  =(src.bowl our.bowl)
+    ::  %PALS: a browser opening Noltbook is when a %pals installed since load is found
+    =^  pals-cards  state  (pals-sync bowl state)
     =/  sys  (ensure-system-notes notes messages our.bowl)
     =/  notes-now=(map @ta note:noltbook)  notes.sys
     =/  messages-now=(map @ta (list message:noltbook))  messages.sys
@@ -11123,22 +11454,8 @@
     =/  upd=update:noltbook  [%note-list note-list import-only-dms]
     =/  prof-list=(list [@p profile:noltbook])  ~(tap by profiles)
     =/  pupd=update:noltbook  [%profile-list prof-list]
-    =/  pal-set=(set @p)
-      =/  s=(set @p)  contacts
-      =/  s=(set @p)  (~(uni in s) pal-outgoing)
-      =/  s=(set @p)  (~(uni in s) pal-incoming)
-      =/  s=(set @p)  (~(uni in s) pal-blocked)
-      (~(del in s) our.bowl)
-    =/  pal-pairs=(list [@p pal-status:noltbook])
-      %+  turn  ~(tap in pal-set)
-      |=  p=@p
-      :-  p
-      ?:  (~(has in pal-blocked) p)  %blocked
-      ?:  &((~(has in pal-outgoing) p) (~(has in pal-incoming) p))  %mutual
-      ?:  (~(has in pal-outgoing) p)  %requesting
-      ?:  (~(has in pal-incoming) p)  %requested
-      %none
-    =/  palupd=update:noltbook  [%pal-list pal-pairs]
+    =/  palupd=update:noltbook  (pal-list-upd our.bowl state)
+    =/  palquiet=update:noltbook  [%pal-quiet-list ~(tap in pals-quiet)]
     =/  paldecl=update:noltbook  [%pal-declined-list ~(tap in pal-declined)]
     =/  contactupd=update:noltbook  [%contact-list ~(tap in contacts)]
     =/  dialupd=update:noltbook  [%dial-update dial]
@@ -11326,6 +11643,7 @@
           ::  Suppression arrives before relationship status so a reload never
           ::  flashes a declined request back into the inbox.
           (gf-paths ~ paldecl)
+          (gf-paths ~ palquiet)
           (gf-paths ~ palupd)
           (gf-paths ~ contactupd)
           (gf-paths ~ dialupd)
@@ -11345,7 +11663,7 @@
     :_  this(notes notes-now, messages messages-now, notification-acks pruned-acks, note-activity pruned-activity, note-unread-activity pruned-unread-activity, note-read pruned-read, app-notifications pruned-app-notifications)
     =/  build-cards=(list card)
       ~[(gf-paths ~ `update:noltbook`[%build-stamp (build-stamp bowl)])]
-    :(weld build-cards init-cards mention-cards attention-cards call-cards active-cards gossip-active-cards jr-cards role-cards bb-cards hs-cards lineage-cards pfi-cards ack-cards activity-cards read-cards unread-activity-cards app-notification-cards dm-ref-cards)
+    :(weld build-cards init-cards mention-cards attention-cards call-cards active-cards gossip-active-cards jr-cards role-cards bb-cards hs-cards lineage-cards pfi-cards ack-cards activity-cards read-cards unread-activity-cards app-notification-cards dm-ref-cards pals-cards)
   ::
       [%notes @ ~]
     =/  nid=@ta  i.t.path
@@ -11571,18 +11889,21 @@
     ?~  who  ~
     =/  jon=json
       %-  pairs:enjs:format
-      (api-ship-pairs u.who profiles contacts pal-outgoing pal-incoming pal-blocked %.n)
+      (api-ship-pairs u.who profiles contacts (~(uni in pal-outgoing) pals-targets) (~(uni in pal-incoming) pals-leeches) pal-blocked %.n)
     ``[%json !>(jon)]
   ::
       [%x %api %contacts ~]
     =/  jon=json
       %+  frond:enjs:format  'contacts'
       :-  %a
-      %+  turn  ~(tap in contacts)
+      ::  %pals pals too (+pals-sync)
+      %+  turn
+        =/  s=(set @p)  (~(uni in contacts) pals-targets)
+        ~(tap in (~(del in (~(uni in s) (~(dif in pals-leeches) pal-blocked))) our.bowl))
       |=  s=@p
       ^-  json
       %-  pairs:enjs:format
-      (api-ship-pairs s profiles contacts pal-outgoing pal-incoming pal-blocked %.n)
+      (api-ship-pairs s profiles contacts (~(uni in pal-outgoing) pals-targets) (~(uni in pal-incoming) pals-leeches) pal-blocked %.n)
     ``[%json !>(jon)]
   ::
   ::  Phase 17: pending fork invites (read-only).
@@ -11644,7 +11965,7 @@
           |=  s=@p
           ^-  json
           =/  base=(list [@t json])
-            (api-ship-pairs s profiles contacts pal-outgoing pal-incoming pal-blocked %.y)
+            (api-ship-pairs s profiles contacts (~(uni in pal-outgoing) pals-targets) (~(uni in pal-incoming) pals-leeches) pal-blocked %.y)
           ::  creator is %admin only when it is itself a logical member; explicit real
           ::  admins keep %admin only while participating.
           =/  role=@tas
@@ -15911,20 +16232,28 @@
       =/  prof  (fall (~(get by profiles) our.bowl) *profile:noltbook)
       =/  prof-cards=(list card)  (prof-ensure-cards bowl prof ~[ship.act])
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-incoming) ship.act)  %mutual
+        ?:  (~(has in (~(uni in pal-incoming) pals-leeches)) ship.act)  %mutual
         %requesting
       =/  upd=update:noltbook  [%pal-update ship.act status]
       =/  cupd=update:noltbook  [%contact-list ~(tap in new-contacts)]
       =/  decline-cards=(list card)
         ?.  (~(has in pal-declined) ship.act)  ~
         ~[(gf-notes `update:noltbook`[%pal-declined-updated ship.act %.n])]
-      :_  this(pal-outgoing new-outgoing, pal-blocked new-blocked, pal-declined new-declined, peers new-peers, contacts new-contacts)
+      ::  %PALS: added in %pals too; a quiet request is answered
+      =/  pf  (pals-follow bowl ship.act & pals-synced pals-targets pals-base)
+      =/  new-quiet=(set @p)  (~(del in pals-quiet) ship.act)
+      =/  quiet-cards=(list card)
+        ?:  =(new-quiet pals-quiet)  ~
+        ~[(gf-notes `update:noltbook`[%pal-quiet-list ~(tap in new-quiet)])]
+      :_  this(pal-outgoing new-outgoing, pal-blocked new-blocked, pal-declined new-declined, peers new-peers, contacts new-contacts, pals-targets +<.pf, pals-base +>.pf, pals-quiet new-quiet)
       ;:  weld
         ~[hey-card]
         prof-cards
         (pal-sync-cards bowl ~[ship.act] new-outgoing pal-incoming new-blocked)
         ~[(gf-notes upd) (gf-notes cupd)]
         decline-cards
+        -.pf
+        quiet-cards
       ==
     ::
         %remove-pal
@@ -15940,14 +16269,16 @@
         (~(put in contacts) ship.act)
       =/  bye-card=card
         (rpoke /pal-bye/(scot %p ship.act) ship.act `remote:noltbook`[%remote-bye ~])
+      ::  %PALS: removed from %pals too
+      =/  pf  (pals-follow bowl ship.act | pals-synced pals-targets pals-base)
       =/  still-visible=?
         ?|  (~(has in new-contacts) ship.act)
             (~(has in pal-incoming) ship.act)
             (~(has in pal-blocked) ship.act)
+            (~(has in pals-leeches) ship.act)
         ==
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-incoming) ship.act)  %requested
-        %none
+        (pal-eff ship.act new-outgoing pal-incoming pal-blocked +<.pf pals-leeches)
       =/  upd=update:noltbook
         ?:  still-visible  [%pal-update ship.act status]
         [%pal-removed ship.act]
@@ -15955,12 +16286,13 @@
       ::  we stop hearing their gossip, so we would never hear their statuses stop
       =^  ga-cards  gossip-active
         (gossip-active-drop-ship ship.act our.bowl now.bowl gossip-active note-members notes)
-      :_  this(pal-outgoing new-outgoing, contacts new-contacts)
+      :_  this(pal-outgoing new-outgoing, contacts new-contacts, pals-targets +<.pf, pals-base +>.pf)
       ;:  weld
         ~[bye-card]
         (pal-sync-cards bowl ~[ship.act] new-outgoing pal-incoming pal-blocked)
         ~[(gf-notes upd) (gf-notes cupd)]
         ga-cards
+        -.pf
       ==
     ::
         %dismiss-pal-request
@@ -16110,8 +16442,14 @@
       ::  forget their gossip-note statuses (the %remote-blocked above makes them forget ours)
       =^  ga-cards  gossip-active
         (gossip-active-drop-ship ship.act our.bowl now.bowl gossip-active note-members notes)
-      :_  this(notes new-notes.leave-result, messages new-msgs.leave-result, artifacts new-arts.leave-result, note-admins blk-admins, note-muted blk-muted, note-members blk-members, member-revs blk-revs-final, pal-outgoing new-outgoing, pal-incoming new-incoming, pal-blocked new-blocked, join-requests new-jr)
-      :(weld [(gf-notes upd) ~] (pal-sync-cards bowl ~[ship.act] new-outgoing new-incoming new-blocked) bye-cards cards.removal-result blk-users-cards blk-role-cards cards.leave-result ga-cards)
+      ::  %PALS: a blocked ship leaves %pals too, and any quiet request from it goes
+      =/  pf  (pals-follow bowl ship.act | pals-synced pals-targets pals-base)
+      =/  new-quiet=(set @p)  (~(del in pals-quiet) ship.act)
+      =/  quiet-cards=(list card)
+        ?:  =(new-quiet pals-quiet)  ~
+        ~[(gf-notes `update:noltbook`[%pal-quiet-list ~(tap in new-quiet)])]
+      :_  this(notes new-notes.leave-result, messages new-msgs.leave-result, artifacts new-arts.leave-result, note-admins blk-admins, note-muted blk-muted, note-members blk-members, member-revs blk-revs-final, pal-outgoing new-outgoing, pal-incoming new-incoming, pal-blocked new-blocked, join-requests new-jr, pals-targets +<.pf, pals-base +>.pf, pals-quiet new-quiet)
+      :(weld [(gf-notes upd) ~] (pal-sync-cards bowl ~[ship.act] new-outgoing new-incoming new-blocked) bye-cards cards.removal-result blk-users-cards blk-role-cards cards.leave-result ga-cards -.pf quiet-cards)
     ::
         %unblock-pal
       ?:  =(ship.act our.bowl)  `this
@@ -16121,12 +16459,11 @@
         ?|  (~(has in contacts) ship.act)
             (~(has in pal-outgoing) ship.act)
             (~(has in pal-incoming) ship.act)
+            (~(has in pals-targets) ship.act)
+            (~(has in pals-leeches) ship.act)
         ==
       =/  status=pal-status:noltbook
-        ?:  &((~(has in pal-outgoing) ship.act) (~(has in pal-incoming) ship.act))  %mutual
-        ?:  (~(has in pal-outgoing) ship.act)  %requesting
-        ?:  (~(has in pal-incoming) ship.act)  %requested
-        %none
+        (pal-eff ship.act pal-outgoing pal-incoming new-blocked pals-targets pals-leeches)
       =/  upd=update:noltbook
         ?:  still-visible  [%pal-update ship.act status]
         [%pal-removed ship.act]
@@ -16143,11 +16480,7 @@
       =/  new-peers=(set @p)  (~(put in peers) ship.act)
       ::  status reflects pal state, not contact-only membership
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-blocked) ship.act)  %blocked
-        ?:  &((~(has in pal-outgoing) ship.act) (~(has in pal-incoming) ship.act))  %mutual
-        ?:  (~(has in pal-outgoing) ship.act)  %requesting
-        ?:  (~(has in pal-incoming) ship.act)  %requested
-        %none
+        (pal-eff ship.act pal-outgoing pal-incoming pal-blocked pals-targets pals-leeches)
       =/  upd=update:noltbook  [%pal-update ship.act status]
       =/  cupd=update:noltbook  [%contact-list ~(tap in new-contacts)]
       :_  this(contacts new-contacts, peers new-peers)
@@ -16167,15 +16500,16 @@
       =/  bye-cards=(list card)
         ?.  had-outgoing  ~
         ~[(rpoke /pal-bye/(scot %p ship.act) ship.act `remote:noltbook`[%remote-bye ~])]
+      ::  %PALS: removed from %pals too
+      =/  pf  (pals-follow bowl ship.act | pals-synced pals-targets pals-base)
       ::  blocked ships, and ships with a live incoming request, remain visible.
       =/  still-visible=?
         ?|  (~(has in pal-blocked) ship.act)
             (~(has in pal-incoming) ship.act)
+            (~(has in pals-leeches) ship.act)
         ==
       =/  status=pal-status:noltbook
-        ?:  (~(has in pal-blocked) ship.act)  %blocked
-        ?:  (~(has in pal-incoming) ship.act)  %requested
-        %none
+        (pal-eff ship.act new-outgoing pal-incoming pal-blocked +<.pf pals-leeches)
       ::  if nothing keeps them visible, emit %pal-removed so frontend drops row.
       =/  upd=update:noltbook
         ?:  still-visible  [%pal-update ship.act status]
@@ -16185,8 +16519,8 @@
         :~  (gf-notes upd)
             (gf-notes cupd)
         ==
-      :_  this(contacts new-contacts, pal-outgoing new-outgoing)
-      (weld base-cards bye-cards)
+      :_  this(contacts new-contacts, pal-outgoing new-outgoing, pals-targets +<.pf, pals-base +>.pf)
+      :(weld base-cards bye-cards -.pf)
     ::
         %clear-mentions
       ::  tombstone every currently-active mention for the note, then clear them,
@@ -17435,11 +17769,13 @@
           (gossip-active-goodbye ship.act our.bowl gossip-active)
         =^  ga-cards  gossip-active
           (gossip-active-drop-ship ship.act our.bowl now.bowl gossip-active note-members notes)
-        :_  this(pal-blocked new-blocked, pal-outgoing new-outgoing, pal-incoming new-incoming)
+        ::  %PALS: a blocked ship leaves %pals too
+        =/  pf  (pals-follow bowl ship.act | pals-synced pals-targets pals-base)
+        :_  this(pal-blocked new-blocked, pal-outgoing new-outgoing, pal-incoming new-incoming, pals-targets +<.pf, pals-base +>.pf)
         :*  deny-card
             (gf-notes pal-upd)
             (gf-notes jr-upd)
-            (weld ga-bye-cards ga-cards)
+            :(weld ga-bye-cards ga-cards -.pf)
         ==
       ::  admin: note-scoped block (add to removed)
       =/  new-removed=(set @p)  (~(put in removed.u.old) ship.act)
@@ -18043,6 +18379,93 @@
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
   ?+  wire  (on-agent:def wire sign)
+  ::
+      [%pals %targets ~]
+    ::  %PALS: a target added or removed in %pals (+pals-sync). Ours come back here
+    ::  too, already in pals-targets, and change nothing.
+    ?+  -.sign  `this
+        %kick  =^(cards state (pals-sync bowl state) [cards this])
+        %watch-ack
+      ?~  p.sign  `this
+      ((slog 'noltbook: %pals refused our /targets watch' u.p.sign) `this)
+    ::
+        %fact
+      ?.  =(%pals-effect p.cage.sign)  `this
+      =/  eff  !<(effect:pals q.cage.sign)
+      ?+  -.eff  `this
+          %meet
+        =/  who=@p  ship.eff
+        ?:  =(who our.bowl)  `this
+        ?:  (~(has in pals-targets) who)  `this(pals-base (~(put in pals-base) who))
+        =/  pt=(set @p)  (~(put in pals-targets) who)
+        =/  pb=(set @p)  (~(put in pals-base) who)
+        ::  a ship running Noltbook is followed here for real -- and added in %pals,
+        ::  a ship we had blocked is unblocked, as a Noltbook add would
+        ?:  ?|  (~(has in pal-blocked) who)
+                ?&  !(~(has in pal-outgoing) who)
+                    (pals-nb bowl who profiles pal-incoming notes)
+            ==  ==
+          :_  this(pals-targets pt, pals-base pb)
+          ~[(pals-self our.bowl [%add-pal who])]
+        :_  this(pals-targets pt, pals-base pb)
+        ~[(pals-fact who contacts pal-outgoing pal-incoming pal-blocked pt pals-leeches)]
+      ::
+          %part
+        =/  who=@p  ship.eff
+        ?.  (~(has in pals-targets) who)  `this(pals-base (~(del in pals-base) who))
+        =/  pt=(set @p)  (~(del in pals-targets) who)
+        =/  pb=(set @p)  (~(del in pals-base) who)
+        ?:  (~(has in pal-outgoing) who)
+          :_  this(pals-targets pt, pals-base pb)
+          ~[(pals-self our.bowl [%remove-pal who])]
+        :_  this(pals-targets pt, pals-base pb)
+        ~[(pals-fact who contacts pal-outgoing pal-incoming pal-blocked pt pals-leeches)]
+      ==
+    ==
+  ::
+      [%pals %leeches ~]
+    ::  %PALS: a ship that added or removed us in %pals. A new one is a request with
+    ::  the usual alert; only those found at the first sync are quiet.
+    ?+  -.sign  `this
+        %kick  =^(cards state (pals-sync bowl state) [cards this])
+        %watch-ack
+      ?~  p.sign  `this
+      ((slog 'noltbook: %pals refused our /leeches watch' u.p.sign) `this)
+    ::
+        %fact
+      ?.  =(%pals-effect p.cage.sign)  `this
+      =/  eff  !<(effect:pals q.cage.sign)
+      ?+  -.eff  `this
+          %near
+        =/  who=@p  ship.eff
+        ?:  |(=(who our.bowl) (~(has in pals-leeches) who))  `this
+        =/  pl=(set @p)  (~(put in pals-leeches) who)
+        :_  this(pals-leeches pl)
+        ~[(pals-fact who contacts pal-outgoing pal-incoming pal-blocked pals-targets pl)]
+      ::
+          %away
+        =/  who=@p  ship.eff
+        ?.  (~(has in pals-leeches) who)  `this
+        =/  pl=(set @p)  (~(del in pals-leeches) who)
+        =/  pq=(set @p)  (~(del in pals-quiet) who)
+        :_  this(pals-leeches pl, pals-quiet pq)
+        :~  (pals-fact who contacts pal-outgoing pal-incoming pal-blocked pals-targets pl)
+            (gf-notes `update:noltbook`[%pal-quiet-list ~(tap in pq)])
+        ==
+      ==
+    ==
+  ::
+      [%pals %cmd ~]
+    ::  %PALS: our command to %pals refused
+    ?.  ?=(%poke-ack -.sign)  `this
+    ?~  p.sign  `this
+    ((slog 'noltbook: %pals refused a command' u.p.sign) `this)
+  ::
+      [%pals %self ~]
+    ::  %PALS: one of our own pal actions (+pals-self)
+    ?.  ?=(%poke-ack -.sign)  `this
+    ?~  p.sign  `this
+    ((slog 'noltbook: a %pals-driven pal action failed' u.p.sign) `this)
   ::
       [%repair @ @ ~]
     ::  the host's answer to our /repair watch (+repair-pull-cards): its invite and child
